@@ -1,0 +1,113 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../lyrics/lyric_serializer.dart';
+import 'auto_tag_pipeline.dart';
+
+/// 个性化主题持久化配置
+class ThemePreferences {
+  static const Color defaultSeedColor = Color(0xFF4F6BED);
+
+  final ThemeMode themeMode;
+  final Color seedColor;
+
+  const ThemePreferences({
+    this.themeMode = ThemeMode.system,
+    this.seedColor = defaultSeedColor,
+  });
+
+  ThemePreferences copyWith({ThemeMode? themeMode, Color? seedColor}) {
+    return ThemePreferences(
+      themeMode: themeMode ?? this.themeMode,
+      seedColor: seedColor ?? this.seedColor,
+    );
+  }
+}
+
+/// 本地持久化存储服务：使用 shared_preferences 保存匹配与写入设置、主题个性化配置及工作台曲目列表
+class PreferencesService {
+  static const _keyLyricFormat = 'tag_flow.lyric_format';
+  static const _keyLyricSaveTarget = 'tag_flow.lyric_save_target';
+  static const _keyIncludeTranslation = 'tag_flow.include_translation';
+  static const _keyIncludeRomaji = 'tag_flow.include_romaji';
+  static const _keyFilterLyricMetadata = 'tag_flow.filter_lyric_metadata';
+  static const _keyOverwriteExisting = 'tag_flow.overwrite_existing';
+  static const _keyTrackPaths = 'tag_flow.track_paths';
+  static const _keyThemeMode = 'tag_flow.theme_mode';
+  static const _keyThemeSeedColor = 'tag_flow.theme_seed_color';
+
+  Future<SharedPreferences> _prefs() => SharedPreferences.getInstance();
+
+  /// 读取持久化的匹配与写入设置（若无记录则返回默认配置）
+  Future<AutoTagConfig> loadConfig() async {
+    final prefs = await _prefs();
+    final formatName = prefs.getString(_keyLyricFormat);
+    final lyricFormat = EmbeddedLyricFormat.values.firstWhere(
+      (f) => f.name == formatName,
+      orElse: () => EmbeddedLyricFormat.standardLrc,
+    );
+    final targetName = prefs.getString(_keyLyricSaveTarget);
+    final lyricSaveTarget = LyricSaveTarget.values.firstWhere(
+      (t) => t.name == targetName,
+      orElse: () => LyricSaveTarget.embeddedOnly,
+    );
+
+    return AutoTagConfig(
+      lyricFormat: lyricFormat,
+      lyricSaveTarget: lyricSaveTarget,
+      includeTranslation: prefs.getBool(_keyIncludeTranslation) ?? true,
+      includeRomaji: prefs.getBool(_keyIncludeRomaji) ?? true,
+      filterLyricMetadata: prefs.getBool(_keyFilterLyricMetadata) ?? true,
+      overwriteExisting: prefs.getBool(_keyOverwriteExisting) ?? false,
+    );
+  }
+
+  /// 保存匹配与写入设置
+  Future<void> saveConfig(AutoTagConfig config) async {
+    final prefs = await _prefs();
+    await Future.wait([
+      prefs.setString(_keyLyricFormat, config.lyricFormat.name),
+      prefs.setString(_keyLyricSaveTarget, config.lyricSaveTarget.name),
+      prefs.setBool(_keyIncludeTranslation, config.includeTranslation),
+      prefs.setBool(_keyIncludeRomaji, config.includeRomaji),
+      prefs.setBool(_keyFilterLyricMetadata, config.filterLyricMetadata),
+      prefs.setBool(_keyOverwriteExisting, config.overwriteExisting),
+    ]);
+  }
+
+  /// 读取上次保存的曲目文件路径列表
+  Future<List<String>> loadTrackPaths() async {
+    final prefs = await _prefs();
+    return List<String>.from(prefs.getStringList(_keyTrackPaths) ?? const []);
+  }
+
+  /// 持久化当前工作台曲目文件路径列表
+  Future<void> saveTrackPaths(List<String> paths) async {
+    final prefs = await _prefs();
+    await prefs.setStringList(_keyTrackPaths, paths);
+  }
+
+  /// 读取持久化的主题模式与种子配色
+  Future<ThemePreferences> loadThemePreferences() async {
+    final prefs = await _prefs();
+    final modeName = prefs.getString(_keyThemeMode);
+    final themeMode = ThemeMode.values.firstWhere(
+      (m) => m.name == modeName,
+      orElse: () => ThemeMode.system,
+    );
+    final colorValue = prefs.getInt(_keyThemeSeedColor);
+    final seedColor = colorValue != null
+        ? Color(colorValue)
+        : ThemePreferences.defaultSeedColor;
+    return ThemePreferences(themeMode: themeMode, seedColor: seedColor);
+  }
+
+  /// 保存主题模式与种子配色
+  Future<void> saveThemePreferences(ThemePreferences themePrefs) async {
+    final prefs = await _prefs();
+    await Future.wait([
+      prefs.setString(_keyThemeMode, themePrefs.themeMode.name),
+      prefs.setInt(_keyThemeSeedColor, themePrefs.seedColor.toARGB32()),
+    ]);
+  }
+}

@@ -1,0 +1,519 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../controllers/theme_controller.dart';
+import '../../controllers/workbench_controller.dart';
+import '../../lyrics/lyric_serializer.dart';
+import '../../services/tag_repository.dart';
+import '../app_fonts.dart';
+import 'theme_color_dialog.dart';
+
+/// 右侧设置抽屉：收纳外观个性化与全局歌词、覆盖写入策略配置
+class SettingsDrawer extends StatelessWidget {
+  final WorkbenchController controller;
+  final ThemeController? themeController;
+
+  const SettingsDrawer({
+    super.key,
+    required this.controller,
+    this.themeController,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Drawer(
+      width: 340,
+      child: ValueListenableBuilder(
+        valueListenable: controller.configNotifier,
+        builder: (context, config, _) {
+          return ValueListenableBuilder(
+            valueListenable: controller.statusNotifier,
+            builder: (context, status, _) {
+              final disabled = status.isGlobalBusy;
+              return SafeArea(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+                      child: Row(
+                        children: [
+                          Icon(Icons.tune_outlined, color: scheme.primary),
+                          const SizedBox(width: 10),
+                          Text('匹配与写入设置', style: textTheme.titleMedium),
+                          const Spacer(),
+                          IconButton(
+                            tooltip: '关闭设置',
+                            onPressed: () => Navigator.of(context).maybePop(),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(),
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.all(20),
+                        children: [
+                          if (themeController != null) ...[
+                            _buildAppearanceSection(context, themeController!),
+                            const SizedBox(height: 16),
+                            const Divider(),
+                            const SizedBox(height: 16),
+                          ],
+                          Text(
+                            '歌词格式',
+                            style: textTheme.titleSmall?.copyWith(
+                              color: scheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          DropdownButtonFormField<EmbeddedLyricFormat>(
+                            initialValue: config.lyricFormat,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                            ),
+                            onChanged: disabled
+                                ? null
+                                : (value) {
+                                    if (value != null) {
+                                      controller.updateLyricFormat(value);
+                                    }
+                                  },
+                            items: EmbeddedLyricFormat.values
+                                .map(
+                                  (fmt) => DropdownMenuItem(
+                                    value: fmt,
+                                    child: Text(
+                                      fmt.displayName,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _formatDescription(config.lyricFormat),
+                            style: textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          Text(
+                            '歌词写入位置',
+                            style: textTheme.titleSmall?.copyWith(
+                              color: scheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          DropdownButtonFormField<LyricSaveTarget>(
+                            initialValue: config.lyricSaveTarget,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                            ),
+                            onChanged: disabled
+                                ? null
+                                : (value) {
+                                    if (value != null) {
+                                      controller.updateLyricSaveTarget(value);
+                                    }
+                                  },
+                            items: LyricSaveTarget.values
+                                .map(
+                                  (target) => DropdownMenuItem(
+                                    value: target,
+                                    child: Text(
+                                      target.displayName,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _saveTargetDescription(config.lyricSaveTarget),
+                            style: textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Text(
+                            '歌词附加选项',
+                            style: textTheme.titleSmall?.copyWith(
+                              color: scheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('合并翻译歌词'),
+                            subtitle: const Text('外语歌曲自动附带中文翻译行'),
+                            value: config.includeTranslation,
+                            onChanged: disabled
+                                ? null
+                                : controller.updateIncludeTranslation,
+                          ),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('合并罗马音'),
+                            subtitle: const Text('日/韩语歌曲附带罗马音标注'),
+                            value: config.includeRomaji,
+                            onChanged: disabled
+                                ? null
+                                : controller.updateIncludeRomaji,
+                          ),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('过滤歌词元信息'),
+                            subtitle: const Text('自动剔除词曲、编曲、版权声明等头尾行'),
+                            value: config.filterLyricMetadata,
+                            onChanged: disabled
+                                ? null
+                                : controller.updateFilterLyricMetadata,
+                          ),
+                          const SizedBox(height: 16),
+                          const Divider(),
+                          const SizedBox(height: 16),
+                          Text(
+                            '批量写入策略',
+                            style: textTheme.titleSmall?.copyWith(
+                              color: scheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('覆盖已有标签'),
+                            subtitle: const Text('关闭时仅补全缺失字段，保留原有内容'),
+                            value: config.overwriteExisting,
+                            onChanged: disabled
+                                ? null
+                                : controller.updateOverwriteExisting,
+                          ),
+                          if (config.overwriteExisting) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: scheme.errorContainer.withValues(
+                                  alpha: 0.45,
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: scheme.error.withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.warning_amber_rounded,
+                                    size: 18,
+                                    color: scheme.error,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '当前已开启「覆盖已有标签」，执行一键自动补全时会替换音频中已存在的标题、艺术家、专辑、封面与歌词。',
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: scheme.onErrorContainer,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 24),
+                          const Divider(),
+                          const SizedBox(height: 14),
+                          Text(
+                            '快捷键一览',
+                            style: textTheme.titleSmall?.copyWith(
+                              color: scheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          _shortcutRow(context, 'Ctrl + S', '保存当前曲目'),
+                          _shortcutRow(context, 'Ctrl + Shift + S', '保存全部修改'),
+                          _shortcutRow(context, 'Ctrl + F', '聚焦曲目搜索框'),
+                          _shortcutRow(context, 'Ctrl + Enter', '单曲匹配并预览'),
+                          _shortcutRow(context, 'Alt + ↑ / ↓', '切换上 / 下一首'),
+                          _shortcutRow(context, 'Ctrl + A', '全选当前筛选列表'),
+                          _shortcutRow(context, 'Delete', '从列表移除所选曲目'),
+                          _shortcutRow(
+                            context,
+                            'Ctrl / Shift + 点击',
+                            '列表多选批量编辑',
+                          ),
+                          const SizedBox(height: 16),
+                          const Divider(),
+                          const SizedBox(height: 8),
+                          Theme(
+                            data: Theme.of(context)
+                                .copyWith(dividerColor: Colors.transparent),
+                            child: ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              title: Text(
+                                '支持的音频格式',
+                                style: textTheme.titleSmall?.copyWith(
+                                  color: scheme.primary,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '共 ${TagRepository.formatSpecs.length} 种格式，部分不支持写入',
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                              children: [
+                                const SizedBox(height: 4),
+                                for (final spec in TagRepository.formatSpecs)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        SizedBox(
+                                          width: 112,
+                                          child: Text(
+                                            spec.extensions.join(' '),
+                                            style: AppFonts.monoStyle(
+                                              textTheme.labelSmall,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                '写入：${spec.primaryWritableTag}',
+                                                style: textTheme.bodySmall,
+                                              ),
+                                              if (spec.readOnlyTags.isNotEmpty)
+                                                Text(
+                                                  '只读附属：${spec.readOnlyTags.join(' / ')}（仅读取不写入）',
+                                                  style: textTheme.labelSmall
+                                                      ?.copyWith(
+                                                        color: scheme.tertiary,
+                                                      ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Divider(),
+                          const SizedBox(height: 8),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              Icons.description_outlined,
+                              color: scheme.primary,
+                            ),
+                            title: Text(
+                              '开源许可证',
+                              style: textTheme.titleSmall?.copyWith(
+                                color: scheme.primary,
+                              ),
+                            ),
+                            subtitle: Text(
+                              'Apache License 2.0 · 查看第三方开源许可',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            trailing: const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                            ),
+                            onTap: () => showLicensePage(
+                              context: context,
+                              applicationName: 'Tag Flow',
+                              applicationVersion: '1.0.0',
+                              applicationIcon: Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Image.asset(
+                                  'assets/icons/app_icon.png',
+                                  width: 48,
+                                  height: 48,
+                                  filterQuality: FilterQuality.medium,
+                                ),
+                              ),
+                              applicationLegalese: 'Apache License 2.0',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildAppearanceSection(
+    BuildContext context,
+    ThemeController themeCtrl,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return ListenableBuilder(
+      listenable: themeCtrl,
+      builder: (context, _) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '外观与个性化',
+              style: textTheme.titleSmall?.copyWith(color: scheme.primary),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('主题模式', style: textTheme.bodyMedium),
+                SegmentedButton<ThemeMode>(
+                  style: ButtonStyle(
+                    padding: WidgetStateProperty.all(
+                      const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    minimumSize: WidgetStateProperty.all(const Size(0, 32)),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  segments: const [
+                    ButtonSegment(value: ThemeMode.light, label: Text('浅色')),
+                    ButtonSegment(value: ThemeMode.dark, label: Text('深色')),
+                    ButtonSegment(value: ThemeMode.system, label: Text('自动')),
+                  ],
+                  selected: {themeCtrl.themeMode},
+                  onSelectionChanged: (newSelection) {
+                    if (newSelection.isNotEmpty) {
+                      themeCtrl.setThemeMode(newSelection.first);
+                    }
+                  },
+                  showSelectedIcon: false,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('主题配色', style: textTheme.bodyMedium),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: themeCtrl.seedColor,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: scheme.outlineVariant),
+                      ),
+                    ),
+                  ],
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: () =>
+                      showThemeColorPickerDialog(context, themeCtrl),
+                  icon: const Icon(Icons.palette_outlined, size: 17),
+                  label: const Text('选择颜色'),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  static String _formatDescription(EmbeddedLyricFormat format) {
+    return switch (format) {
+      EmbeddedLyricFormat.standardLrc => '通用行级时间轴格式，兼容绝大多数本地与车载播放器',
+      EmbeddedLyricFormat.enhancedLrc => '行内嵌逐字时间戳，支持卡拉 OK 式逐字高亮播放器',
+      EmbeddedLyricFormat.awlrc => '兼具标准 LRC 正文与头部编码后的逐字时间轴格式，部分播放器不支持',
+    };
+  }
+
+  static String _saveTargetDescription(LyricSaveTarget target) {
+    return switch (target) {
+      LyricSaveTarget.embeddedOnly => '默歌词直接写入音频内置标签，不生成外部文件',
+      LyricSaveTarget.lrcFileOnly => '歌词写入同目录同名 .lrc 文件，保留音频文件内原有内嵌歌词',
+      LyricSaveTarget.both => '同时写入音频内置标签并生成同目录同名 .lrc 文件',
+    };
+  }
+
+  static Widget _shortcutRow(BuildContext context, String keys, String desc) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.7),
+              ),
+            ),
+            child: Text(
+              keys,
+              style: AppFonts.monoStyle(textTheme.labelSmall),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              desc,
+              style: textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

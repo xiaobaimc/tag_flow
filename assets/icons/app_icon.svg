@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Background badge circle matching the music player icon family (#304674) -->
+  <circle cx="512" cy="512" r="432" fill="#304674"/>
+
+  <!-- Upper Tag Body (classic rounded hang-tag with circular eyelet cutout) -->
+  <path fill="#FFFFFF" fill-rule="evenodd" d="
+    M 251 350
+    C 251 313, 276 288, 312 288
+    L 453 288
+    C 480 288, 504 299, 524 318
+    L 641 435
+    C 658 452, 657 471, 639 487
+    C 576 538, 514 568, 439 555
+    C 393 546, 357 547, 320 566
+    C 303 576, 287 573, 274 561
+    L 270 557
+    C 257 543, 251 522, 251 497
+    Z
+    M 412 407
+    A 42 42 0 1 0 328 407
+    A 42 42 0 1 0 412 407
+    Z
+  "/>
+
+  <!-- Lower Flowing Wave Body (collinear 45-degree continuation of the tag) -->
+  <path fill="#FFFFFF" d="
+    M 353 645
+    C 339 632, 343 614, 362 605
+    C 397 590, 435 591, 480 601
+    C 554 616, 624 582, 691 522
+    C 708 507, 724 510, 737 522
+    C 762 547, 762 586, 737 611
+    L 570 778
+    C 545 803, 503 803, 478 778
+    Z
+  "/>
+
+  <!-- Signature Rounded 4-Point Sparkle (matched to the music player icon) -->
+  <path fill="#FFFFFF" d="
+    M 684 290
+    C 695 290, 700 297, 702 312
+    C 704 328, 712 336, 728 338
+    C 743 340, 750 345, 750 356
+    C 750 367, 743 372, 728 374
+    C 712 376, 704 384, 702 400
+    C 700 415, 695 422, 684 422
+    C 673 422, 668 415, 666 400
+    C 664 384, 656 376, 640 374
+    C 625 372, 618 367, 618 356
+    C 618 345, 625 340, 640 338
+    C 656 336, 664 328, 666 312
+    C 668 297, 673 290, 684 290
+    Z
+  "/>
+</svg>
