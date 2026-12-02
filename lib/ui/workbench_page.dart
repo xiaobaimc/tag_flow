@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
@@ -50,6 +53,18 @@ class _RemoveSelectedTracksIntent extends Intent {
   const _RemoveSelectedTracksIntent();
 }
 
+class _ConditionalCallbackAction<T extends Intent> extends CallbackAction<T> {
+  final bool Function() isEnabledCallback;
+
+  _ConditionalCallbackAction({
+    required this.isEnabledCallback,
+    required super.onInvoke,
+  });
+
+  @override
+  bool isEnabled(T intent) => isEnabledCallback();
+}
+
 /// Tag Flow 桌面端主工作台
 class WorkbenchPage extends StatefulWidget {
   final WorkbenchController controller;
@@ -65,10 +80,35 @@ class WorkbenchPage extends StatefulWidget {
   State<WorkbenchPage> createState() => _WorkbenchPageState();
 }
 
-class _WorkbenchPageState extends State<WorkbenchPage> {
+class _WorkbenchPageState extends State<WorkbenchPage>
+    with WidgetsBindingObserver {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-  final FocusNode _searchFocusNode = FocusNode();
+  final FocusNode _workbenchFocusNode = FocusNode(debugLabel: 'WorkbenchRoot');
+  final FocusNode _searchFocusNode = FocusNode(debugLabel: 'TrackSearchInput');
+  ModalRoute<dynamic>? _route;
+  ListenerId? _windowListenerId;
+  bool _focusRestoreScheduled = false;
   bool _isDraggingFiles = false;
+
+  static const Map<ShortcutActivator, Intent> _shortcuts =
+      <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.keyS, control: true):
+            _SaveCurrentIntent(),
+        SingleActivator(LogicalKeyboardKey.keyS, control: true, shift: true):
+            _SaveAllIntent(),
+        SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            _FocusSearchIntent(),
+        SingleActivator(LogicalKeyboardKey.enter, control: true):
+            _MatchCurrentIntent(),
+        SingleActivator(LogicalKeyboardKey.arrowUp, alt: true):
+            _SelectPrevTrackIntent(),
+        SingleActivator(LogicalKeyboardKey.arrowDown, alt: true):
+            _SelectNextTrackIntent(),
+        SingleActivator(LogicalKeyboardKey.keyA, control: true):
+            _SelectAllTracksIntent(),
+        SingleActivator(LogicalKeyboardKey.delete):
+            _RemoveSelectedTracksIntent(),
+      };
 
   static const Set<String> _imageExts = {
     '.jpg',
@@ -79,12 +119,95 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     '.webp',
   };
 
+  bool get _isDesktop =>
+      !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
   WorkbenchController get controller => widget.controller;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    FocusManager.instance.addLateKeyEventHandler(_handleFallbackKeyEvent);
+    if (_isDesktop) {
+      try {
+        if (WindowManager.instance.getCurrent() != null) {
+          _windowListenerId = WindowManager.instance.addListener(
+            _onWindowEvent,
+          );
+        }
+      } catch (_) {
+        // 测试环境或非原生桌面宿主下忽略窗口监听初始化异常
+      }
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
+  @override
   void dispose() {
+    final id = _windowListenerId;
+    if (id != null) {
+      try {
+        WindowManager.instance.removeListener(id);
+      } catch (_) {}
+    }
+    FocusManager.instance.removeLateKeyEventHandler(_handleFallbackKeyEvent);
+    WidgetsBinding.instance.removeObserver(this);
+    _workbenchFocusNode.dispose();
     _searchFocusNode.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _scheduleEnsureWorkbenchFocus();
+    }
+  }
+
+  @override
+  void didChangeViewFocus(ViewFocusEvent event) {
+    if (event.state == ViewFocusState.focused) {
+      _scheduleEnsureWorkbenchFocus();
+    }
+  }
+
+  void _onWindowEvent(WindowEvent event) {
+    if (event is WindowFocusedEvent || event is WindowRestoredEvent) {
+      _scheduleEnsureWorkbenchFocus();
+    }
+  }
+
+  bool get _isWorkbenchActive {
+    if (!mounted) return false;
+    final route = _route;
+    if (route != null && !route.isCurrent) return false;
+    if (_scaffoldKey.currentState?.isEndDrawerOpen == true) return false;
+    return true;
+  }
+
+  /// 桌面端窗口最小化再还原或切出再切回时，Flutter 可能将 primaryFocus 停留在
+  /// rootScope / ViewScope（位于本页 Shortcuts 之上），导致页内快捷键全部失效。
+  /// 在本轮焦点变更微任务落定后，若工作台子树仍无焦点，则自动恢复到工作台根节点。
+  void _scheduleEnsureWorkbenchFocus() {
+    if (_focusRestoreScheduled) return;
+    _focusRestoreScheduled = true;
+    scheduleMicrotask(() {
+      _focusRestoreScheduled = false;
+      _ensureWorkbenchFocusIfNeeded();
+    });
+  }
+
+  void _ensureWorkbenchFocusIfNeeded() {
+    if (!_isWorkbenchActive) return;
+    if (_workbenchFocusNode.hasFocus) return;
+    if (!_workbenchFocusNode.canRequestFocus) return;
+    _workbenchFocusNode.requestFocus();
   }
 
   bool get _isEditingText {
@@ -93,6 +216,70 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     if (ctx == null) return false;
     return ctx.widget is EditableText ||
         ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  bool _canInvokeShortcutIntent(Intent intent) {
+    if (!_isWorkbenchActive) return false;
+    if (intent is _SelectAllTracksIntent ||
+        intent is _RemoveSelectedTracksIntent) {
+      return !_isEditingText;
+    }
+    return true;
+  }
+
+  Intent? _matchShortcutIntent(KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    for (final entry in _shortcuts.entries) {
+      if (entry.key.accepts(event, keyboard)) {
+        return entry.value;
+      }
+    }
+    return null;
+  }
+
+  void _invokeShortcutIntent(Intent intent) {
+    switch (intent) {
+      case _SaveCurrentIntent():
+        _handleSaveCurrentShortcut();
+      case _SaveAllIntent():
+        if (controller.unsavedCount > 0) {
+          controller.saveAllUnsavedTracks();
+        }
+      case _FocusSearchIntent():
+        if (controller.tracks.isNotEmpty) {
+          _searchFocusNode.requestFocus();
+        }
+      case _MatchCurrentIntent():
+        _handleMatchCurrentShortcut();
+      case _SelectPrevTrackIntent():
+        controller.selectAdjacentTrack(-1);
+      case _SelectNextTrackIntent():
+        controller.selectAdjacentTrack(1);
+      case _SelectAllTracksIntent():
+        if (!_isEditingText && controller.tracks.isNotEmpty) {
+          controller.selectAllFiltered();
+        }
+      case _RemoveSelectedTracksIntent():
+        if (!_isEditingText && controller.selectedIndices.isNotEmpty) {
+          _confirmAndRemoveTracks(Set<int>.from(controller.selectedIndices));
+        }
+    }
+  }
+
+  /// 兜底处理：当 primaryFocus 停留在 rootScope 或本页 Shortcuts 之外的祖先节点时，
+  /// 常规 Shortcuts 不会被焦点链遍历到；此处在焦点链未消费该按键后接管并顺便恢复焦点。
+  KeyEventResult _handleFallbackKeyEvent(KeyEvent event) {
+    if (!_isWorkbenchActive) return KeyEventResult.ignored;
+    if (_workbenchFocusNode.hasFocus) return KeyEventResult.ignored;
+
+    final intent = _matchShortcutIntent(event);
+    if (intent == null || !_canInvokeShortcutIntent(intent)) {
+      return KeyEventResult.ignored;
+    }
+
+    _workbenchFocusNode.requestFocus();
+    _invokeShortcutIntent(intent);
+    return KeyEventResult.handled;
   }
 
   Future<void> _pickFolder() async {
@@ -274,88 +461,80 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   @override
   Widget build(BuildContext context) {
     return Shortcuts(
-      shortcuts: const <ShortcutActivator, Intent>{
-        SingleActivator(LogicalKeyboardKey.keyS, control: true):
-            _SaveCurrentIntent(),
-        SingleActivator(LogicalKeyboardKey.keyS, control: true, shift: true):
-            _SaveAllIntent(),
-        SingleActivator(LogicalKeyboardKey.keyF, control: true):
-            _FocusSearchIntent(),
-        SingleActivator(LogicalKeyboardKey.enter, control: true):
-            _MatchCurrentIntent(),
-        SingleActivator(LogicalKeyboardKey.arrowUp, alt: true):
-            _SelectPrevTrackIntent(),
-        SingleActivator(LogicalKeyboardKey.arrowDown, alt: true):
-            _SelectNextTrackIntent(),
-        SingleActivator(LogicalKeyboardKey.keyA, control: true):
-            _SelectAllTracksIntent(),
-        SingleActivator(LogicalKeyboardKey.delete):
-            _RemoveSelectedTracksIntent(),
-      },
+      shortcuts: _shortcuts,
       child: Actions(
         actions: <Type, Action<Intent>>{
-          _SaveCurrentIntent: CallbackAction<_SaveCurrentIntent>(
-            onInvoke: (_) {
-              _handleSaveCurrentShortcut();
+          _SaveCurrentIntent: _ConditionalCallbackAction<_SaveCurrentIntent>(
+            isEnabledCallback: () =>
+                _canInvokeShortcutIntent(const _SaveCurrentIntent()),
+            onInvoke: (intent) {
+              _invokeShortcutIntent(intent);
               return null;
             },
           ),
-          _SaveAllIntent: CallbackAction<_SaveAllIntent>(
-            onInvoke: (_) {
-              if (controller.unsavedCount > 0) {
-                controller.saveAllUnsavedTracks();
-              }
+          _SaveAllIntent: _ConditionalCallbackAction<_SaveAllIntent>(
+            isEnabledCallback: () =>
+                _canInvokeShortcutIntent(const _SaveAllIntent()),
+            onInvoke: (intent) {
+              _invokeShortcutIntent(intent);
               return null;
             },
           ),
-          _FocusSearchIntent: CallbackAction<_FocusSearchIntent>(
-            onInvoke: (_) {
-              if (controller.tracks.isNotEmpty) {
-                _searchFocusNode.requestFocus();
-              }
+          _FocusSearchIntent: _ConditionalCallbackAction<_FocusSearchIntent>(
+            isEnabledCallback: () =>
+                _canInvokeShortcutIntent(const _FocusSearchIntent()),
+            onInvoke: (intent) {
+              _invokeShortcutIntent(intent);
               return null;
             },
           ),
-          _MatchCurrentIntent: CallbackAction<_MatchCurrentIntent>(
-            onInvoke: (_) {
-              _handleMatchCurrentShortcut();
+          _MatchCurrentIntent: _ConditionalCallbackAction<_MatchCurrentIntent>(
+            isEnabledCallback: () =>
+                _canInvokeShortcutIntent(const _MatchCurrentIntent()),
+            onInvoke: (intent) {
+              _invokeShortcutIntent(intent);
               return null;
             },
           ),
-          _SelectPrevTrackIntent: CallbackAction<_SelectPrevTrackIntent>(
-            onInvoke: (_) {
-              controller.selectAdjacentTrack(-1);
-              return null;
-            },
-          ),
-          _SelectNextTrackIntent: CallbackAction<_SelectNextTrackIntent>(
-            onInvoke: (_) {
-              controller.selectAdjacentTrack(1);
-              return null;
-            },
-          ),
-          _SelectAllTracksIntent: CallbackAction<_SelectAllTracksIntent>(
-            onInvoke: (_) {
-              if (!_isEditingText && controller.tracks.isNotEmpty) {
-                controller.selectAllFiltered();
-              }
-              return null;
-            },
-          ),
+          _SelectPrevTrackIntent:
+              _ConditionalCallbackAction<_SelectPrevTrackIntent>(
+                isEnabledCallback: () =>
+                    _canInvokeShortcutIntent(const _SelectPrevTrackIntent()),
+                onInvoke: (intent) {
+                  _invokeShortcutIntent(intent);
+                  return null;
+                },
+              ),
+          _SelectNextTrackIntent:
+              _ConditionalCallbackAction<_SelectNextTrackIntent>(
+                isEnabledCallback: () =>
+                    _canInvokeShortcutIntent(const _SelectNextTrackIntent()),
+                onInvoke: (intent) {
+                  _invokeShortcutIntent(intent);
+                  return null;
+                },
+              ),
+          _SelectAllTracksIntent:
+              _ConditionalCallbackAction<_SelectAllTracksIntent>(
+                isEnabledCallback: () =>
+                    _canInvokeShortcutIntent(const _SelectAllTracksIntent()),
+                onInvoke: (intent) {
+                  _invokeShortcutIntent(intent);
+                  return null;
+                },
+              ),
           _RemoveSelectedTracksIntent:
-              CallbackAction<_RemoveSelectedTracksIntent>(
-                onInvoke: (_) {
-                  if (!_isEditingText &&
-                      controller.selectedIndices.isNotEmpty) {
-                    _confirmAndRemoveTracks(
-                      Set<int>.from(controller.selectedIndices),
-                    );
-                  }
+              _ConditionalCallbackAction<_RemoveSelectedTracksIntent>(
+                isEnabledCallback: () =>
+                    _canInvokeShortcutIntent(const _RemoveSelectedTracksIntent()),
+                onInvoke: (intent) {
+                  _invokeShortcutIntent(intent);
                   return null;
                 },
               ),
         },
         child: Focus(
+          focusNode: _workbenchFocusNode,
           autofocus: true,
           child: ListenableBuilder(
             listenable: controller,

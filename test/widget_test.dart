@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -163,13 +165,13 @@ void main() {
       format: EmbeddedLyricFormat.awlrc,
     );
     final lines = awlrc.split('\n');
-    expect(lines.first.startsWith('[awlrc:awlrc:'), isTrue);
     // awlrc 正文仍包含标准行级 LRC，确保普通播放器兼容
-    expect(lines[1], '[00:10.124]故事的');
-    expect(lines[2], '[00:10.124]Of the story');
+    expect(lines[0], '[00:10.124]故事的');
+    expect(lines[1], '[00:10.124]Of the story');
+    expect(lines.last.startsWith('[awlrc:awlrc:'), isTrue);
 
     // 验证 awlrc payload 可按 myune_music_media 规则解出 LX 逐字格式
-    final inner = lines.first.substring('[awlrc:'.length, lines.first.length - 1);
+    final inner = lines.last.substring('[awlrc:'.length, lines.last.length - 1);
     final awlrcPart = inner
         .split(',')
         .firstWhere((part) => part.startsWith('awlrc:'))
@@ -863,6 +865,132 @@ void main() {
     expect(find.text('lyricGeter'), findsWidgets);
     expect(find.text('Lyricify-Lyrics-Helper'), findsWidgets);
   });
+
+  testWidgets(
+    'Workbench shortcuts keep working after window blur, minimize/restore, and rootScope parking',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      Future<void> setAppLifecycleState(AppLifecycleState state) async {
+        final message = const StringCodec().encodeMessage(state.toString());
+        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .handlePlatformMessage('flutter/lifecycle', message, (_) {});
+      }
+
+      final repo = _FakeTagRepository({
+        r'E:\Music\a.flac': const AudioTrack(
+          filePath: r'E:\Music\a.flac',
+          fileName: 'a.flac',
+          title: '晴天',
+          artist: '周杰伦',
+        ),
+        r'E:\Music\b.flac': const AudioTrack(
+          filePath: r'E:\Music\b.flac',
+          fileName: 'b.flac',
+          title: '七里香',
+          artist: '周杰伦',
+        ),
+      });
+      final controller = WorkbenchController(
+        tagRepository: repo,
+        pipeline: AutoTagPipeline(tagRepository: repo, providers: const []),
+      );
+      addTearDown(controller.dispose);
+      await controller.importFiles([r'E:\Music\a.flac', r'E:\Music\b.flac']);
+
+      await tester.pumpWidget(TagFlowApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      // 1. 首次进入：Alt+Down 切换下一首生效
+      expect(controller.selectedIndex, 0);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      expect(controller.selectedIndex, 1);
+
+      // 2. 模拟切换到其他窗口（先 ViewFocus unfocused 停靠 rootScope，再 AppLifecycle inactive/hidden）
+      //    然后再切回（AppLifecycle resumed），触发焦点恢复
+      final viewId = tester.view.viewId;
+      ServicesBinding.instance.platformDispatcher.onViewFocusChange?.call(
+        ViewFocusEvent(
+          viewId: viewId,
+          state: ViewFocusState.unfocused,
+          direction: ViewFocusDirection.undefined,
+        ),
+      );
+      await tester.pump();
+      await setAppLifecycleState(AppLifecycleState.inactive);
+      await setAppLifecycleState(AppLifecycleState.hidden);
+      await tester.pump();
+
+      await setAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      // 切回后 Alt+Up 应仍可切换回第一首
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      expect(controller.selectedIndex, 0);
+
+      // 3. 即使 primaryFocus 被直接停靠在 rootScope 且未触发 resume，兜底快捷键也应生效
+      FocusManager.instance.rootScope.requestScopeFocus();
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus, FocusManager.instance.rootScope);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(controller.selectedIndices, {0, 1});
+
+      // 切回单选并修改草稿，在 rootScope 停靠状态下测试 Ctrl+S 保存
+      controller.selectTrack(0);
+      controller.updateTrackDraft(0, album: '叶惠美');
+      await tester.pumpAndSettle();
+      FocusManager.instance.rootScope.requestScopeFocus();
+      await tester.pump();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(repo.savedPaths, [r'E:\Music\a.flac']);
+
+      // 4. 在搜索输入框内编辑文本时，Ctrl+A 不应触发曲目全选，而应保留给输入框文本全选
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '晴天');
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(controller.selectedIndices, {0});
+
+      // 清空搜索词并打开设置抽屉后，背景快捷键不应误触发
+      await tester.enterText(find.byType(TextField).first, '');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.settings_outlined));
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(controller.selectedIndices, {0});
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 }
 
 class _FakeTagRepository extends TagRepository {

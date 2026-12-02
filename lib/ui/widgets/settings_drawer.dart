@@ -470,7 +470,7 @@ class SettingsDrawer extends StatelessWidget {
     return switch (format) {
       EmbeddedLyricFormat.standardLrc => '通用行级时间轴格式，兼容绝大多数本地与车载播放器',
       EmbeddedLyricFormat.enhancedLrc => '行内嵌逐字时间戳，支持卡拉 OK 式逐字高亮播放器',
-      EmbeddedLyricFormat.awlrc => '兼具标准 LRC 正文与头部编码后的逐字时间轴格式，部分播放器不支持',
+      EmbeddedLyricFormat.awlrc => '兼具标准 LRC 正文与尾部编码后的逐字时间轴格式，部分播放器不支持',
     };
   }
 

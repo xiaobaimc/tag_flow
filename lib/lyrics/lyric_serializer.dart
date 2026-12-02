@@ -11,7 +11,7 @@ enum EmbeddedLyricFormat {
   /// 增强型逐字 LRC（[mm:ss.xxx]<mm:ss.xxx>词<mm:ss.xxx>）
   enhancedLrc('增强型逐字 LRC'),
 
-  /// awlrc 格式（顶部附带 [awlrc:...] 逐字/翻译/罗马音扩展，正文仍保留标准行级 LRC）
+  /// awlrc 格式（尾部附带 [awlrc:...] 逐字/翻译/罗马音扩展，正文仍保留标准行级 LRC）
   awlrc('awlrc 格式');
 
   final String displayName;
@@ -132,7 +132,7 @@ class LyricSerializer {
   }
 
   /// awlrc 格式：兼容 myune_music_media 的 _checkAndParseAwlrcFirst / _parseAwlrcTag
-  /// 当存在逐字时间轴时，在头部写入 [awlrc:awlrc:<b64>,tlrc:<b64>,rlrc:<b64>]，
+  /// 当存在逐字时间轴时，在尾部写入 [awlrc:awlrc:<b64>,tlrc:<b64>,rlrc:<b64>]，
   /// 正文保留标准行级 LRC，确保不支持 awlrc 的播放器也能正常显示行级歌词。
   static String _toAwlrc(
     List<_AlignedLyricLine> lines,
@@ -188,7 +188,7 @@ class LyricSerializer {
       parts.add('rlrc:${base64Encode(utf8.encode(romaText))}');
     }
 
-    return '[awlrc:${parts.join(',')}]\n$standardBody';
+    return '$standardBody\n[awlrc:${parts.join(',')}]';
   }
 
   static List<_AlignedLyricLine> _alignLines(
