@@ -13,6 +13,8 @@ import '../services/providers/kugou_provider.dart';
 import '../services/providers/netease_provider.dart';
 import '../services/providers/qqmusic_provider.dart';
 import '../services/tag_repository.dart';
+import '../services/update_check_service.dart';
+import '../services/update_checker.dart';
 import 'app_fonts.dart';
 import 'workbench_page.dart';
 
@@ -31,6 +33,7 @@ class _TagFlowAppState extends State<TagFlowApp> {
   late final bool _ownsController;
   late final ThemeController _themeController;
   late final bool _ownsThemeController;
+  Timer? _startupUpdateTimer;
 
   @override
   void initState() {
@@ -68,10 +71,42 @@ class _TagFlowAppState extends State<TagFlowApp> {
       _ownsThemeController = true;
       unawaited(_themeController.restore());
     }
+
+    // 启动时自动检查更新
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_runStartupUpdateCheck());
+    });
+  }
+
+  Future<void> _runStartupUpdateCheck() async {
+    try {
+      // 等待设置读取完成，避免拿到默认值
+      if (_ownsController) {
+        await _controller.preferencesLoadedFuture;
+      }
+      if (!mounted || !_controller.autoCheckUpdates) return;
+
+      _startupUpdateTimer?.cancel();
+      _startupUpdateTimer = Timer(UpdateCheckService.startupDelay, () {
+        _startupUpdateTimer = null;
+        if (!mounted || !_controller.autoCheckUpdates) return;
+        unawaited(
+          UpdateCheckService.runSilentCheck(
+            currentVersion: appVersion,
+            notificationService: _controller.notifications,
+            delay: Duration.zero,
+          ),
+        );
+      });
+    } catch (e) {
+      debugPrint('启动时自动检查更新出现错误: $e');
+    }
   }
 
   @override
   void dispose() {
+    _startupUpdateTimer?.cancel();
+    _startupUpdateTimer = null;
     if (_ownsController) {
       _controller.dispose();
     }

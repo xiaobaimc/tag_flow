@@ -139,7 +139,7 @@ class MetadataMatcher {
       query.durationMs,
       candidate.durationMs,
     );
-    double textScore = (sim / 100.0).clamp(0.0, 1.0);
+    final double textScore = (sim / 100.0).clamp(0.0, 1.0);
     if (durationMatch == null) {
       return (textScore * 0.90).clamp(0.0, 1.0);
     }

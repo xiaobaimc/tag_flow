@@ -48,8 +48,8 @@ class _ResizableSplitPaneState extends State<ResizableSplitPane> {
         );
 
         // 当窗口较窄无法同时满足两个最小宽度时，按当前比例自适应分配，避免溢出
-        double minLeft = widget.minLeftWidth;
-        double maxLeft = available - widget.minRightWidth;
+        final double minLeft = widget.minLeftWidth;
+        final double maxLeft = available - widget.minRightWidth;
         double leftWidth;
         if (maxLeft < minLeft) {
           leftWidth = (available * _leftFraction).clamp(

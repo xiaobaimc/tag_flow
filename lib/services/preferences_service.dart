@@ -35,6 +35,7 @@ class PreferencesService {
   static const _keyTrackPaths = 'tag_flow.track_paths';
   static const _keyThemeMode = 'tag_flow.theme_mode';
   static const _keyThemeSeedColor = 'tag_flow.theme_seed_color';
+  static const _keyAutoCheckUpdates = 'tag_flow.auto_check_updates';
 
   Future<SharedPreferences> _prefs() => SharedPreferences.getInstance();
 
@@ -109,5 +110,17 @@ class PreferencesService {
       prefs.setString(_keyThemeMode, themePrefs.themeMode.name),
       prefs.setInt(_keyThemeSeedColor, themePrefs.seedColor.toARGB32()),
     ]);
+  }
+
+  /// 读取启动时自动检查更新开关（默认开启）
+  Future<bool> loadAutoCheckUpdates() async {
+    final prefs = await _prefs();
+    return prefs.getBool(_keyAutoCheckUpdates) ?? true;
+  }
+
+  /// 保存启动时自动检查更新开关
+  Future<void> saveAutoCheckUpdates(bool enabled) async {
+    final prefs = await _prefs();
+    await prefs.setBool(_keyAutoCheckUpdates, enabled);
   }
 }

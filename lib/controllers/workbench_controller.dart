@@ -143,7 +143,11 @@ class WorkbenchController extends ChangeNotifier {
                  (await tagRepository.readTrackCover(filePath))?.bytes,
              onEvictBytes: _evictCoverFromImageCache,
            ),
-       _ownsCoverStore = coverStore == null;
+       _ownsCoverStore = coverStore == null {
+    if (preferencesService == null) {
+      _prefsLoadedCompleter.complete();
+    }
+  }
 
   static bool _defaultFileExists(String path) => File(path).existsSync();
 
@@ -180,6 +184,8 @@ class WorkbenchController extends ChangeNotifier {
   String _statusMessage = '请选择或拖入音频文件 / 音乐文件夹开始扫描';
   BatchProgress? _batchProgress;
   AutoTagConfig _config = const AutoTagConfig();
+  bool _autoCheckUpdates = true;
+  final Completer<void> _prefsLoadedCompleter = Completer<void>();
 
   /// 独立状态栏通知器
   late final ValueNotifier<StatusSnapshot> statusNotifier = ValueNotifier(
@@ -189,6 +195,11 @@ class WorkbenchController extends ChangeNotifier {
   /// 独立全局配置通知器
   late final ValueNotifier<AutoTagConfig> configNotifier = ValueNotifier(
     _config,
+  );
+
+  /// 启动时自动检查更新开关通知器
+  late final ValueNotifier<bool> autoCheckUpdatesNotifier = ValueNotifier(
+    _autoCheckUpdates,
   );
 
   /// 独立曲目忙碌路径集合通知器
@@ -226,6 +237,8 @@ class WorkbenchController extends ChangeNotifier {
   String get statusMessage => _statusMessage;
   BatchProgress? get batchProgress => _batchProgress;
   AutoTagConfig get config => _config;
+  bool get autoCheckUpdates => _autoCheckUpdates;
+  Future<void> get preferencesLoadedFuture => _prefsLoadedCompleter.future;
 
   int get incompleteCount =>
       _tracks.where((track) => !track.isMetadataComplete).length;
@@ -279,6 +292,7 @@ class WorkbenchController extends ChangeNotifier {
     _trackNotifiers.clear();
     statusNotifier.dispose();
     configNotifier.dispose();
+    autoCheckUpdatesNotifier.dispose();
     busyPathsNotifier.dispose();
     if (_ownsCoverStore) {
       coverStore.dispose();
@@ -294,15 +308,27 @@ class WorkbenchController extends ChangeNotifier {
   /// 应用启动时自动恢复用户设置与上次工作台曲目列表
   Future<void> restorePersistedState() async {
     final prefs = preferencesService;
-    if (prefs == null) return;
+    if (prefs == null) {
+      if (!_prefsLoadedCompleter.isCompleted) {
+        _prefsLoadedCompleter.complete();
+      }
+      return;
+    }
 
     try {
       final loadedConfig = await prefs.loadConfig();
       _config = loadedConfig;
       configNotifier.value = _config;
+      final loadedAutoCheck = await prefs.loadAutoCheckUpdates();
+      _autoCheckUpdates = loadedAutoCheck;
+      autoCheckUpdatesNotifier.value = _autoCheckUpdates;
       notifyListeners();
     } catch (_) {
       // 读取设置失败时保持默认配置
+    } finally {
+      if (!_prefsLoadedCompleter.isCompleted) {
+        _prefsLoadedCompleter.complete();
+      }
     }
 
     try {
@@ -345,6 +371,7 @@ class WorkbenchController extends ChangeNotifier {
   }
 
   Future<void> _configSaveChain = Future<void>.value();
+  Future<void> _autoCheckSaveChain = Future<void>.value();
   Future<void> _pathsSaveChain = Future<void>.value();
 
   Future<void> _persistConfig() {
@@ -356,6 +383,17 @@ class WorkbenchController extends ChangeNotifier {
       } catch (_) {}
     });
     return _configSaveChain;
+  }
+
+  Future<void> _persistAutoCheckUpdates() {
+    final prefs = preferencesService;
+    if (prefs == null) return Future<void>.value();
+    _autoCheckSaveChain = _autoCheckSaveChain.then((_) async {
+      try {
+        await prefs.saveAutoCheckUpdates(_autoCheckUpdates);
+      } catch (_) {}
+    });
+    return _autoCheckSaveChain;
   }
 
   Future<void> _persistTrackPaths() {
@@ -683,6 +721,14 @@ class WorkbenchController extends ChangeNotifier {
     configNotifier.value = _config;
     notifyListeners();
     unawaited(_persistConfig());
+  }
+
+  void updateAutoCheckUpdates(bool value) {
+    if (_autoCheckUpdates == value) return;
+    _autoCheckUpdates = value;
+    autoCheckUpdatesNotifier.value = value;
+    notifyListeners();
+    unawaited(_persistAutoCheckUpdates());
   }
 
   void clearTracks() {

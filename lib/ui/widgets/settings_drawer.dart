@@ -4,8 +4,11 @@ import '../../controllers/theme_controller.dart';
 import '../../controllers/workbench_controller.dart';
 import '../../lyrics/lyric_serializer.dart';
 import '../../services/tag_repository.dart';
+import '../../services/update_check_service.dart';
+import '../../services/update_checker.dart';
 import '../app_fonts.dart';
 import 'theme_color_dialog.dart';
+import 'update_dialog.dart';
 
 /// 右侧设置抽屉：收纳外观个性化与全局歌词、覆盖写入策略配置
 class SettingsDrawer extends StatelessWidget {
@@ -327,6 +330,10 @@ class SettingsDrawer extends StatelessWidget {
                           ),
                           const SizedBox(height: 8),
                           const Divider(),
+                          const SizedBox(height: 16),
+                          _UpdateSettingsSection(controller: controller),
+                          const SizedBox(height: 12),
+                          const Divider(),
                           const SizedBox(height: 8),
                           ListTile(
                             contentPadding: EdgeInsets.zero,
@@ -353,7 +360,7 @@ class SettingsDrawer extends StatelessWidget {
                             onTap: () => showLicensePage(
                               context: context,
                               applicationName: 'Tag Flow',
-                              applicationVersion: '1.0.0',
+                              applicationVersion: appVersion,
                               applicationIcon: Padding(
                                 padding: const EdgeInsets.only(top: 8),
                                 child: Image.asset(
@@ -511,6 +518,145 @@ class SettingsDrawer extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _UpdateSettingsSection extends StatefulWidget {
+  final WorkbenchController controller;
+
+  const _UpdateSettingsSection({required this.controller});
+
+  @override
+  State<_UpdateSettingsSection> createState() => _UpdateSettingsSectionState();
+}
+
+class _UpdateSettingsSectionState extends State<_UpdateSettingsSection> {
+  bool _isCheckingUpdate = false;
+  String _updateStatus = '';
+  bool _isUpdateError = false;
+
+  Future<void> _checkForUpdates() async {
+    if (_isCheckingUpdate) return;
+
+    setState(() {
+      _isCheckingUpdate = true;
+      _updateStatus = '正在检查更新...';
+      _isUpdateError = false;
+    });
+
+    try {
+      widget.controller.notifyInfo('正在检查更新...');
+      final result = await UpdateChecker.checkForUpdates(appVersion);
+      if (!mounted) return;
+
+      switch (result.type) {
+        case UpdateCheckResultType.successUpdateAvailable:
+          final updateInfo = result.updateInfo!;
+          final displayVer = UpdateCheckService.displayVersion(
+            updateInfo.latestVersion,
+          );
+          widget.controller.notifyInfo('发现新版本 $displayVer');
+          setState(() {
+            _isCheckingUpdate = false;
+            _updateStatus = '发现新版本 $displayVer';
+            _isUpdateError = false;
+          });
+          await showUpdateDialog(
+            context,
+            updateInfo,
+            notifications: widget.controller.notifications,
+          );
+        case UpdateCheckResultType.successNoUpdate:
+          widget.controller.notifyInfo('当前已是最新版本');
+          setState(() {
+            _isCheckingUpdate = false;
+            _updateStatus = '当前已是最新版本';
+            _isUpdateError = false;
+          });
+        case UpdateCheckResultType.error:
+          final err = result.errorMessage ?? '未知错误';
+          widget.controller.notifyError('检查更新失败: $err');
+          setState(() {
+            _isCheckingUpdate = false;
+            _updateStatus = '检查更新失败: $err';
+            _isUpdateError = true;
+          });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      widget.controller.notifyError('检查更新失败: $e');
+      setState(() {
+        _isCheckingUpdate = false;
+        _updateStatus = '检查更新失败: $e';
+        _isUpdateError = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '版本与更新',
+          style: textTheme.titleSmall?.copyWith(color: scheme.primary),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '当前版本: ${UpdateCheckService.displayVersion(appVersion)}',
+              style: textTheme.bodyMedium,
+            ),
+            FilledButton.tonalIcon(
+              onPressed: _isCheckingUpdate ? null : _checkForUpdates,
+              icon: _isCheckingUpdate
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.update_rounded, size: 17),
+              label: Text(_isCheckingUpdate ? '检查中...' : '检查更新'),
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_updateStatus.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            _updateStatus,
+            style: textTheme.bodySmall?.copyWith(
+              color: _isUpdateError ? scheme.error : scheme.primary,
+            ),
+          ),
+        ],
+        const SizedBox(height: 6),
+        ValueListenableBuilder<bool>(
+          valueListenable: widget.controller.autoCheckUpdatesNotifier,
+          builder: (context, autoCheck, _) {
+            return SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('自动检查更新'),
+              subtitle: const Text('启用后将在启动应用时静默检查更新'),
+              value: autoCheck,
+              onChanged: widget.controller.updateAutoCheckUpdates,
+            );
+          },
+        ),
+      ],
     );
   }
 }

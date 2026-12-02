@@ -159,6 +159,7 @@ class _WorkbenchTitleBarState extends State<WorkbenchTitleBar> {
 
                 // 中间弹性空白区（完整支持拖动窗口与双击最大化/还原）
                 // 避免在 Debug 模式 --track-widget-creation 下对外部包 DragToMoveArea 触发 const 构造体编译器异常
+                // ignore: prefer_const_constructors
                 Expanded(
                   // ignore: prefer_const_constructors
                   child: DragToMoveArea(child: const SizedBox.expand()),
