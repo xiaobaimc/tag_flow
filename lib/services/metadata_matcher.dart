@@ -45,10 +45,7 @@ class MetadataMatcher {
     return false;
   }
 
-  static double score(
-    MetadataSearchQuery query,
-    MetadataCandidate candidate,
-  ) {
+  static double score(MetadataSearchQuery query, MetadataCandidate candidate) {
     double baseScore;
 
     if (query.origin == SearchQueryOrigin.embeddedTags) {

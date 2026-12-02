@@ -23,10 +23,7 @@ class LyricInfoFilter {
   );
 
   /// 过滤 ParsedLyrics 中的开头/结尾元信息行与中段强版权声明
-  static ParsedLyrics filter(
-    ParsedLyrics parsed, {
-    LyricTrackInfo? trackInfo,
-  }) {
+  static ParsedLyrics filter(ParsedLyrics parsed, {LyricTrackInfo? trackInfo}) {
     final filteredLines = _filterLineList(parsed.lines, trackInfo: trackInfo);
     if (filteredLines.isEmpty) {
       return ParsedLyrics(tags: parsed.tags, lines: const []);

@@ -285,7 +285,8 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                                 widget.trackIndex,
                               )
                             : null,
-                        icon: isTrackBusy &&
+                        icon:
+                            isTrackBusy &&
                                 track.status == TrackProcessStatus.writing
                             ? const SizedBox(
                                 width: 15,
@@ -295,9 +296,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                                 ),
                               )
                             : const Icon(Icons.save_outlined, size: 17),
-                        label: Text(
-                          track.hasUnsavedEdits ? '保存标签*' : '已保存',
-                        ),
+                        label: Text(track.hasUnsavedEdits ? '保存标签*' : '已保存'),
                       ),
                     ),
                     OutlinedButton.icon(
@@ -318,7 +317,8 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                                 widget.trackIndex,
                                 fillDraftOnHighConfidence: true,
                               ),
-                        icon: isTrackBusy &&
+                        icon:
+                            isTrackBusy &&
                                 track.status == TrackProcessStatus.searching
                             ? const SizedBox(
                                 width: 15,
@@ -472,14 +472,14 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                                 track: track,
                                 coverBytes: coverBytes,
                                 isBusy: isTrackBusy,
-                                onFetchOnline: () => widget.controller
-                                    .fetchOnlineCoverForTrack(
+                                onFetchOnline: () =>
+                                    widget.controller.fetchOnlineCoverForTrack(
                                       widget.trackIndex,
                                     ),
                                 onPickLocal: _pickCoverImage,
                                 onRemove: _removeCover,
-                                onRevert: () => widget.controller
-                                    .revertTrackField(
+                                onRevert: () =>
+                                    widget.controller.revertTrackField(
                                       widget.trackIndex,
                                       TrackField.cover,
                                     ),
@@ -666,11 +666,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                       children: [
                         Row(
                           children: [
-                            _sectionTitle(
-                              context,
-                              Icons.lyrics_outlined,
-                              '歌词',
-                            ),
+                            _sectionTitle(context, Icons.lyrics_outlined, '歌词'),
                             const SizedBox(width: 8),
                             ValueListenableBuilder(
                               valueListenable: widget.controller.configNotifier,
@@ -745,8 +741,8 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                                 child: IconButton(
                                   onPressed: isTrackBusy
                                       ? null
-                                      : () => widget.controller
-                                            .revertTrackField(
+                                      : () =>
+                                            widget.controller.revertTrackField(
                                               widget.trackIndex,
                                               TrackField.lyrics,
                                             ),
@@ -791,8 +787,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                             height: 1.45,
                           ),
                           decoration: InputDecoration(
-                            hintText:
-                                '暂无内嵌歌词，可直接粘贴编辑或点击「网络获取歌词」/「匹配并预览」',
+                            hintText: '暂无内嵌歌词，可直接粘贴编辑或点击「网络获取歌词」/「匹配并预览」',
                             enabledBorder: lyricsModified
                                 ? OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(8),
@@ -827,11 +822,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                           spacing: 16,
                           runSpacing: 6,
                           children: [
-                            _techChip(
-                              context,
-                              '格式',
-                              track.format ?? '未知',
-                            ),
+                            _techChip(context, '格式', track.format ?? '未知'),
                             if (track.durationMs != null)
                               _techChip(
                                 context,
@@ -902,9 +893,8 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
         const SizedBox(width: 6),
         Text(
           title,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.w600),
         ),
       ],
     );

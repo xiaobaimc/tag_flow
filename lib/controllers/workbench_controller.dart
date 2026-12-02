@@ -740,9 +740,7 @@ class WorkbenchController extends ChangeNotifier {
   /// 导入指定的多个音频文件
   Future<void> importFiles(List<String> paths) async {
     if (isGlobalBusy) return;
-    final supported = paths
-        .where(tagRepository.isSupportedAudioFile)
-        .toList();
+    final supported = paths.where(tagRepository.isSupportedAudioFile).toList();
     if (supported.isEmpty) {
       _emitStatus('未检测到受支持的音频格式');
       _emitToast('未检测到受支持的音频格式', isError: true);
@@ -1095,7 +1093,8 @@ class WorkbenchController extends ChangeNotifier {
     final indices = (targetIndices ?? List.generate(_tracks.length, (i) => i))
         .where((i) => i >= 0 && i < _tracks.length)
         .where(
-          (i) => _tracks[i].hasUnsavedEdits && !isTrackBusy(_tracks[i].filePath),
+          (i) =>
+              _tracks[i].hasUnsavedEdits && !isTrackBusy(_tracks[i].filePath),
         )
         .toList();
     if (indices.isEmpty) return;

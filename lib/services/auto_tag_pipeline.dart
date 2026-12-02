@@ -264,12 +264,18 @@ class AutoTagPipeline {
         !config.fillLyrics ||
         ranked.isEmpty ||
         ranked.first.platform != MusicPlatform.netease) {
-      return (candidates: ranked, lyricCache: const <String, LyricFetchResult?>{});
+      return (
+        candidates: ranked,
+        lyricCache: const <String, LyricFetchResult?>{},
+      );
     }
 
     final neteaseProvider = _providers[MusicPlatform.netease];
     if (neteaseProvider == null) {
-      return (candidates: ranked, lyricCache: const <String, LyricFetchResult?>{});
+      return (
+        candidates: ranked,
+        lyricCache: const <String, LyricFetchResult?>{},
+      );
     }
 
     final adjusted = List<MetadataCandidate>.from(ranked);

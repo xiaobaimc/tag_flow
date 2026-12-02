@@ -353,8 +353,7 @@ class _TrackListTileState extends State<_TrackListTile> {
     AudioTrack track,
     bool isTrackBusy,
   ) async {
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final position = RelativeRect.fromRect(
       details.globalPosition & const Size(1, 1),
       Offset.zero & overlay.size,

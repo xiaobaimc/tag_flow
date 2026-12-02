@@ -525,8 +525,9 @@ class _WorkbenchPageState extends State<WorkbenchPage>
               ),
           _RemoveSelectedTracksIntent:
               _ConditionalCallbackAction<_RemoveSelectedTracksIntent>(
-                isEnabledCallback: () =>
-                    _canInvokeShortcutIntent(const _RemoveSelectedTracksIntent()),
+                isEnabledCallback: () => _canInvokeShortcutIntent(
+                  const _RemoveSelectedTracksIntent(),
+                ),
                 onInvoke: (intent) {
                   _invokeShortcutIntent(intent);
                   return null;

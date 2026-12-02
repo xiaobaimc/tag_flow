@@ -105,8 +105,7 @@ class _BatchEditPanelState extends State<BatchEditPanel> {
     _artistCtrl.text = _commonString(tracks, (t) => t.artist) ?? '';
     _albumCtrl.text = _commonString(tracks, (t) => t.album) ?? '';
     _albumArtistCtrl.text = _commonString(tracks, (t) => t.albumArtist) ?? '';
-    _yearCtrl.text =
-        _commonString(tracks, (t) => t.year?.toString()) ?? '';
+    _yearCtrl.text = _commonString(tracks, (t) => t.year?.toString()) ?? '';
     _genreCtrl.text = _commonString(tracks, (t) => t.genre) ?? '';
     _composerCtrl.text = _commonString(tracks, (t) => t.composer) ?? '';
     _commentCtrl.text = _commonString(tracks, (t) => t.comment) ?? '';
@@ -474,10 +473,7 @@ class _BatchEditPanelState extends State<BatchEditPanel> {
     final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
-        Checkbox(
-          value: checked,
-          onChanged: (v) => onToggle(v ?? false),
-        ),
+        Checkbox(value: checked, onChanged: (v) => onToggle(v ?? false)),
         Expanded(
           child: TextField(
             controller: controller,

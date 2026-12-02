@@ -476,7 +476,7 @@ class SettingsDrawer extends StatelessWidget {
 
   static String _saveTargetDescription(LyricSaveTarget target) {
     return switch (target) {
-      LyricSaveTarget.embeddedOnly => '默歌词直接写入音频内置标签，不生成外部文件',
+      LyricSaveTarget.embeddedOnly => '歌词直接写入音频内置标签，不生成外部文件',
       LyricSaveTarget.lrcFileOnly => '歌词写入同目录同名 .lrc 文件，保留音频文件内原有内嵌歌词',
       LyricSaveTarget.both => '同时写入音频内置标签并生成同目录同名 .lrc 文件',
     };
@@ -498,10 +498,7 @@ class SettingsDrawer extends StatelessWidget {
                 color: scheme.outlineVariant.withValues(alpha: 0.7),
               ),
             ),
-            child: Text(
-              keys,
-              style: AppFonts.monoStyle(textTheme.labelSmall),
-            ),
+            child: Text(keys, style: AppFonts.monoStyle(textTheme.labelSmall)),
           ),
           const SizedBox(width: 10),
           Expanded(
