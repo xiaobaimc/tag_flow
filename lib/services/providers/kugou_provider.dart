@@ -354,12 +354,14 @@ class KugouMetadataProvider implements MusicMetadataProvider {
     int preferredSize,
   ) async {
     final urls = <String>[
-      _resolveCoverTemplate(template, preferredSize),
+      if (preferredSize <= 0 || preferredSize > 480)
+        _resolveOriginalTemplate(template),
+      if (preferredSize > 0) _resolveCoverTemplate(template, preferredSize),
       if (preferredSize != 480) _resolveCoverTemplate(template, 480),
       _resolveOriginalTemplate(template),
     ];
 
-    for (final url in urls) {
+    for (final url in urls.toSet()) {
       final img = await _downloadImage(url);
       if (img != null) return img;
     }

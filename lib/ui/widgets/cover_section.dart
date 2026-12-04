@@ -17,6 +17,7 @@ class CoverSection extends StatefulWidget {
   final VoidCallback onFetchOnline;
   final VoidCallback onPickLocal;
   final VoidCallback onRemove;
+  final VoidCallback? onCompress;
   final VoidCallback? onRevert;
   final void Function(Uint8List bytes, String mime) onDropImageBytes;
 
@@ -29,6 +30,7 @@ class CoverSection extends StatefulWidget {
     required this.onPickLocal,
     required this.onRemove,
     required this.onDropImageBytes,
+    this.onCompress,
     this.onRevert,
   });
 
@@ -371,8 +373,11 @@ class _CoverSectionState extends State<CoverSection> {
             ),
           ),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 2,
+            runSpacing: 2,
             children: [
               TextButton(
                 onPressed: widget.isBusy ? null : widget.onPickLocal,
@@ -383,6 +388,19 @@ class _CoverSectionState extends State<CoverSection> {
                 ),
                 child: const Text('本地选图'),
               ),
+              if (widget.onCompress != null && track.hasCover)
+                Tooltip(
+                  message: '按设置中的分辨率与体积上限压缩当前封面',
+                  child: TextButton(
+                    onPressed: widget.isBusy ? null : widget.onCompress,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: const Size(0, 28),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    child: const Text('压缩'),
+                  ),
+                ),
               TextButton(
                 onPressed: (!widget.isBusy && track.hasCover)
                     ? widget.onRemove

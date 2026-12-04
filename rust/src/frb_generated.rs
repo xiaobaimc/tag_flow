@@ -37,7 +37,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.10.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -350962228;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 692490031;
 
 // Section: executor
 
@@ -139,6 +139,143 @@ fn wire__crate__api__audio_tag__audio_tag_write_request_default_impl(
                     let output_ok = Result::<_, ()>::Ok(
                         crate::api::audio_tag::AudioTagWriteRequest::default(),
                     )?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__audio_tag__cover_process_options_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "cover_process_options_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Result::<_, ()>::Ok(crate::api::audio_tag::CoverProcessOptions::default())?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__audio_tag__process_cover_image_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "process_cover_image",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_options =
+                <crate::api::audio_tag::CoverProcessOptions>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok =
+                        crate::api::audio_tag::process_cover_image(api_bytes, api_options)?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__audio_tag__read_audio_cover_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "read_audio_cover",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            let api_max_dimension = <Option<u32>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok =
+                        crate::api::audio_tag::read_audio_cover(api_path, api_max_dimension)?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__audio_tag__read_audio_lyrics_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "read_audio_lyrics",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::audio_tag::read_audio_lyrics(api_path)?;
                     Ok(output_ok)
                 })())
             }
@@ -321,6 +458,7 @@ impl SseDecode for crate::api::audio_tag::AudioTagInfo {
         let mut var_coverSize = <Option<u64>>::sse_decode(deserializer);
         let mut var_cover = <Option<Vec<u8>>>::sse_decode(deserializer);
         let mut var_coverMime = <Option<String>>::sse_decode(deserializer);
+        let mut var_hasLyrics = <bool>::sse_decode(deserializer);
         let mut var_lyrics = <Option<String>>::sse_decode(deserializer);
         let mut var_durationMs = <Option<u64>>::sse_decode(deserializer);
         let mut var_bitrate = <Option<u32>>::sse_decode(deserializer);
@@ -343,6 +481,7 @@ impl SseDecode for crate::api::audio_tag::AudioTagInfo {
             cover_size: var_coverSize,
             cover: var_cover,
             cover_mime: var_coverMime,
+            has_lyrics: var_hasLyrics,
             lyrics: var_lyrics,
             duration_ms: var_durationMs,
             bitrate: var_bitrate,
@@ -358,11 +497,13 @@ impl SseDecode for crate::api::audio_tag::AudioTagReadOptions {
         let mut var_needCover = <bool>::sse_decode(deserializer);
         let mut var_probeCoverMeta = <bool>::sse_decode(deserializer);
         let mut var_needLyrics = <bool>::sse_decode(deserializer);
+        let mut var_probeLyricsMeta = <bool>::sse_decode(deserializer);
         let mut var_needAudioProps = <bool>::sse_decode(deserializer);
         return crate::api::audio_tag::AudioTagReadOptions {
             need_cover: var_needCover,
             probe_cover_meta: var_probeCoverMeta,
             need_lyrics: var_needLyrics,
+            probe_lyrics_meta: var_probeLyricsMeta,
             need_audio_props: var_needAudioProps,
         };
     }
@@ -415,6 +556,36 @@ impl SseDecode for bool {
     }
 }
 
+impl SseDecode for crate::api::audio_tag::CoverImagePayload {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_bytes = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_mime = <String>::sse_decode(deserializer);
+        let mut var_width = <u32>::sse_decode(deserializer);
+        let mut var_height = <u32>::sse_decode(deserializer);
+        return crate::api::audio_tag::CoverImagePayload {
+            bytes: var_bytes,
+            mime: var_mime,
+            width: var_width,
+            height: var_height,
+        };
+    }
+}
+
+impl SseDecode for crate::api::audio_tag::CoverProcessOptions {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_maxDimension = <Option<u32>>::sse_decode(deserializer);
+        let mut var_maxSizeBytes = <Option<u64>>::sse_decode(deserializer);
+        let mut var_jpegQuality = <Option<u8>>::sse_decode(deserializer);
+        return crate::api::audio_tag::CoverProcessOptions {
+            max_dimension: var_maxDimension,
+            max_size_bytes: var_maxSizeBytes,
+            jpeg_quality: var_jpegQuality,
+        };
+    }
+}
+
 impl SseDecode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -438,6 +609,19 @@ impl SseDecode for Option<String> {
     }
 }
 
+impl SseDecode for Option<crate::api::audio_tag::CoverImagePayload> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::audio_tag::CoverImagePayload>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<u32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -454,6 +638,17 @@ impl SseDecode for Option<u64> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<u64>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<u8> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u8>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -531,14 +726,25 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        4 => wire__crate__api__audio_tag__read_audio_tag_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__audio_tag__save_audio_tag_editor_impl(
+        4 => wire__crate__api__audio_tag__cover_process_options_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        6 => wire__crate__api__audio_tag__write_audio_tag_impl(port, ptr, rust_vec_len, data_len),
+        5 => {
+            wire__crate__api__audio_tag__process_cover_image_impl(port, ptr, rust_vec_len, data_len)
+        }
+        6 => wire__crate__api__audio_tag__read_audio_cover_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__audio_tag__read_audio_lyrics_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__audio_tag__read_audio_tag_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__audio_tag__save_audio_tag_editor_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        10 => wire__crate__api__audio_tag__write_audio_tag_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -612,6 +818,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::audio_tag::AudioTagInfo {
             self.cover_size.into_into_dart().into_dart(),
             self.cover.into_into_dart().into_dart(),
             self.cover_mime.into_into_dart().into_dart(),
+            self.has_lyrics.into_into_dart().into_dart(),
             self.lyrics.into_into_dart().into_dart(),
             self.duration_ms.into_into_dart().into_dart(),
             self.bitrate.into_into_dart().into_dart(),
@@ -639,6 +846,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::audio_tag::AudioTagReadOption
             self.need_cover.into_into_dart().into_dart(),
             self.probe_cover_meta.into_into_dart().into_dart(),
             self.need_lyrics.into_into_dart().into_dart(),
+            self.probe_lyrics_meta.into_into_dart().into_dart(),
             self.need_audio_props.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -687,6 +895,51 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::audio_tag::AudioTagWriteReque
     for crate::api::audio_tag::AudioTagWriteRequest
 {
     fn into_into_dart(self) -> crate::api::audio_tag::AudioTagWriteRequest {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::audio_tag::CoverImagePayload {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.bytes.into_into_dart().into_dart(),
+            self.mime.into_into_dart().into_dart(),
+            self.width.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::audio_tag::CoverImagePayload
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::audio_tag::CoverImagePayload>
+    for crate::api::audio_tag::CoverImagePayload
+{
+    fn into_into_dart(self) -> crate::api::audio_tag::CoverImagePayload {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::audio_tag::CoverProcessOptions {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.max_dimension.into_into_dart().into_dart(),
+            self.max_size_bytes.into_into_dart().into_dart(),
+            self.jpeg_quality.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::audio_tag::CoverProcessOptions
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::audio_tag::CoverProcessOptions>
+    for crate::api::audio_tag::CoverProcessOptions
+{
+    fn into_into_dart(self) -> crate::api::audio_tag::CoverProcessOptions {
         self
     }
 }
@@ -739,6 +992,7 @@ impl SseEncode for crate::api::audio_tag::AudioTagInfo {
         <Option<u64>>::sse_encode(self.cover_size, serializer);
         <Option<Vec<u8>>>::sse_encode(self.cover, serializer);
         <Option<String>>::sse_encode(self.cover_mime, serializer);
+        <bool>::sse_encode(self.has_lyrics, serializer);
         <Option<String>>::sse_encode(self.lyrics, serializer);
         <Option<u64>>::sse_encode(self.duration_ms, serializer);
         <Option<u32>>::sse_encode(self.bitrate, serializer);
@@ -753,6 +1007,7 @@ impl SseEncode for crate::api::audio_tag::AudioTagReadOptions {
         <bool>::sse_encode(self.need_cover, serializer);
         <bool>::sse_encode(self.probe_cover_meta, serializer);
         <bool>::sse_encode(self.need_lyrics, serializer);
+        <bool>::sse_encode(self.probe_lyrics_meta, serializer);
         <bool>::sse_encode(self.need_audio_props, serializer);
     }
 }
@@ -786,6 +1041,25 @@ impl SseEncode for bool {
     }
 }
 
+impl SseEncode for crate::api::audio_tag::CoverImagePayload {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.bytes, serializer);
+        <String>::sse_encode(self.mime, serializer);
+        <u32>::sse_encode(self.width, serializer);
+        <u32>::sse_encode(self.height, serializer);
+    }
+}
+
+impl SseEncode for crate::api::audio_tag::CoverProcessOptions {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<u32>>::sse_encode(self.max_dimension, serializer);
+        <Option<u64>>::sse_encode(self.max_size_bytes, serializer);
+        <Option<u8>>::sse_encode(self.jpeg_quality, serializer);
+    }
+}
+
 impl SseEncode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -806,6 +1080,16 @@ impl SseEncode for Option<String> {
     }
 }
 
+impl SseEncode for Option<crate::api::audio_tag::CoverImagePayload> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::audio_tag::CoverImagePayload>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<u32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -822,6 +1106,16 @@ impl SseEncode for Option<u64> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <u64>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<u8> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u8>::sse_encode(value, serializer);
         }
     }
 }

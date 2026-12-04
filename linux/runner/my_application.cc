@@ -36,6 +36,8 @@ static void my_application_activate(GApplication* application) {
   gtk_window_set_title(window, "tag_flow");
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
+  // Linux 端禁用 Impeller，统一回退至 Skia 以规避部分显卡驱动下的渲染稳定性问题
+  fl_dart_project_set_enable_impeller(project, FALSE);
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
 

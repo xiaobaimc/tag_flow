@@ -177,6 +177,10 @@ class NeteaseMetadataProvider implements MusicMetadataProvider {
     if (baseUrl == null || baseUrl.isEmpty) return null;
 
     final cleanBase = _stripQueryParams(_normalizeHttps(baseUrl)!);
+    if (preferredSize <= 0) {
+      return _downloadImage(cleanBase);
+    }
+
     final sizedUrl = '$cleanBase?param=${preferredSize}y$preferredSize';
 
     final sized = await _downloadImage(sizedUrl);

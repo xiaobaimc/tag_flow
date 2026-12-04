@@ -14,6 +14,7 @@ import '../controllers/workbench_controller.dart';
 import 'file_picker_filters.dart';
 import 'tag_editor_panel.dart';
 import 'widgets/batch_edit_panel.dart';
+import 'widgets/candidate_picker.dart';
 import 'widgets/settings_drawer.dart';
 import 'widgets/split_pane.dart';
 import 'widgets/toast_overlay.dart';
@@ -364,6 +365,7 @@ class _WorkbenchPageState extends State<WorkbenchPage>
     if (controller.isBusy || controller.tracks.isEmpty) return;
     final unsaved = controller.unsavedCount;
     if (unsaved == 0) {
+      CandidatePicker.clearRemoteThumbCache();
       controller.clearTracks();
       return;
     }
@@ -391,10 +393,12 @@ class _WorkbenchPageState extends State<WorkbenchPage>
     );
 
     if (choice == 'discard') {
+      CandidatePicker.clearRemoteThumbCache();
       controller.clearTracks();
     } else if (choice == 'save_and_clear') {
       await controller.saveAllUnsavedTracks();
       if (controller.unsavedCount == 0) {
+        CandidatePicker.clearRemoteThumbCache();
         controller.clearTracks();
       }
     }

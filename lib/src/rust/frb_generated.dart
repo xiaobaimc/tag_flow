@@ -65,7 +65,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.10.0';
 
   @override
-  int get rustContentHash => -350962228;
+  int get rustContentHash => 692490031;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -81,6 +81,20 @@ abstract class RustLibApi extends BaseApi {
   Future<AudioTagReadOptions> crateApiAudioTagAudioTagReadOptionsDefault();
 
   Future<AudioTagWriteRequest> crateApiAudioTagAudioTagWriteRequestDefault();
+
+  Future<CoverProcessOptions> crateApiAudioTagCoverProcessOptionsDefault();
+
+  Future<CoverImagePayload> crateApiAudioTagProcessCoverImage({
+    required List<int> bytes,
+    required CoverProcessOptions options,
+  });
+
+  Future<CoverImagePayload?> crateApiAudioTagReadAudioCover({
+    required String path,
+    int? maxDimension,
+  });
+
+  Future<String?> crateApiAudioTagReadAudioLyrics({required String path});
 
   Future<AudioTagInfo> crateApiAudioTagReadAudioTag({
     required String path,
@@ -197,6 +211,134 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<CoverProcessOptions> crateApiAudioTagCoverProcessOptionsDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cover_process_options,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAudioTagCoverProcessOptionsDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAudioTagCoverProcessOptionsDefaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "cover_process_options_default",
+        argNames: [],
+      );
+
+  @override
+  Future<CoverImagePayload> crateApiAudioTagProcessCoverImage({
+    required List<int> bytes,
+    required CoverProcessOptions options,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          sse_encode_box_autoadd_cover_process_options(options, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cover_image_payload,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiAudioTagProcessCoverImageConstMeta,
+        argValues: [bytes, options],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAudioTagProcessCoverImageConstMeta =>
+      const TaskConstMeta(
+        debugName: "process_cover_image",
+        argNames: ["bytes", "options"],
+      );
+
+  @override
+  Future<CoverImagePayload?> crateApiAudioTagReadAudioCover({
+    required String path,
+    int? maxDimension,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_opt_box_autoadd_u_32(maxDimension, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 6,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_cover_image_payload,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiAudioTagReadAudioCoverConstMeta,
+        argValues: [path, maxDimension],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAudioTagReadAudioCoverConstMeta =>
+      const TaskConstMeta(
+        debugName: "read_audio_cover",
+        argNames: ["path", "maxDimension"],
+      );
+
+  @override
+  Future<String?> crateApiAudioTagReadAudioLyrics({required String path}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiAudioTagReadAudioLyricsConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAudioTagReadAudioLyricsConstMeta =>
+      const TaskConstMeta(debugName: "read_audio_lyrics", argNames: ["path"]);
+
+  @override
   Future<AudioTagInfo> crateApiAudioTagReadAudioTag({
     required String path,
     required AudioTagReadOptions options,
@@ -210,7 +352,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 8,
             port: port_,
           );
         },
@@ -245,7 +387,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 9,
             port: port_,
           );
         },
@@ -280,7 +422,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 10,
             port: port_,
           );
         },
@@ -337,8 +479,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AudioTagInfo dco_decode_audio_tag_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 21)
-      throw Exception('unexpected arr length: expect 21 but see ${arr.length}');
+    if (arr.length != 22)
+      throw Exception('unexpected arr length: expect 22 but see ${arr.length}');
     return AudioTagInfo(
       title: dco_decode_opt_String(arr[0]),
       artist: dco_decode_opt_String(arr[1]),
@@ -356,11 +498,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       coverSize: dco_decode_opt_box_autoadd_u_64(arr[13]),
       cover: dco_decode_opt_list_prim_u_8_strict(arr[14]),
       coverMime: dco_decode_opt_String(arr[15]),
-      lyrics: dco_decode_opt_String(arr[16]),
-      durationMs: dco_decode_opt_box_autoadd_u_64(arr[17]),
-      bitrate: dco_decode_opt_box_autoadd_u_32(arr[18]),
-      sampleRate: dco_decode_opt_box_autoadd_u_32(arr[19]),
-      format: dco_decode_opt_String(arr[20]),
+      hasLyrics: dco_decode_bool(arr[16]),
+      lyrics: dco_decode_opt_String(arr[17]),
+      durationMs: dco_decode_opt_box_autoadd_u_64(arr[18]),
+      bitrate: dco_decode_opt_box_autoadd_u_32(arr[19]),
+      sampleRate: dco_decode_opt_box_autoadd_u_32(arr[20]),
+      format: dco_decode_opt_String(arr[21]),
     );
   }
 
@@ -368,13 +511,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AudioTagReadOptions dco_decode_audio_tag_read_options(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return AudioTagReadOptions(
       needCover: dco_decode_bool(arr[0]),
       probeCoverMeta: dco_decode_bool(arr[1]),
       needLyrics: dco_decode_bool(arr[2]),
-      needAudioProps: dco_decode_bool(arr[3]),
+      probeLyricsMeta: dco_decode_bool(arr[3]),
+      needAudioProps: dco_decode_bool(arr[4]),
     );
   }
 
@@ -433,6 +577,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CoverImagePayload dco_decode_box_autoadd_cover_image_payload(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_cover_image_payload(raw);
+  }
+
+  @protected
+  CoverProcessOptions dco_decode_box_autoadd_cover_process_options(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_cover_process_options(raw);
+  }
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
@@ -442,6 +600,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BigInt dco_decode_box_autoadd_u_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_u_64(raw);
+  }
+
+  @protected
+  int dco_decode_box_autoadd_u_8(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
+  CoverImagePayload dco_decode_cover_image_payload(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return CoverImagePayload(
+      bytes: dco_decode_list_prim_u_8_strict(arr[0]),
+      mime: dco_decode_String(arr[1]),
+      width: dco_decode_u_32(arr[2]),
+      height: dco_decode_u_32(arr[3]),
+    );
+  }
+
+  @protected
+  CoverProcessOptions dco_decode_cover_process_options(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return CoverProcessOptions(
+      maxDimension: dco_decode_opt_box_autoadd_u_32(arr[0]),
+      maxSizeBytes: dco_decode_opt_box_autoadd_u_64(arr[1]),
+      jpegQuality: dco_decode_opt_box_autoadd_u_8(arr[2]),
+    );
+  }
+
+  @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as List<int>;
   }
 
   @protected
@@ -457,6 +654,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CoverImagePayload? dco_decode_opt_box_autoadd_cover_image_payload(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_cover_image_payload(raw);
+  }
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
@@ -466,6 +671,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
+  }
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_8(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_8(raw);
   }
 
   @protected
@@ -565,6 +776,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_coverSize = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_cover = sse_decode_opt_list_prim_u_8_strict(deserializer);
     var var_coverMime = sse_decode_opt_String(deserializer);
+    var var_hasLyrics = sse_decode_bool(deserializer);
     var var_lyrics = sse_decode_opt_String(deserializer);
     var var_durationMs = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_bitrate = sse_decode_opt_box_autoadd_u_32(deserializer);
@@ -587,6 +799,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       coverSize: var_coverSize,
       cover: var_cover,
       coverMime: var_coverMime,
+      hasLyrics: var_hasLyrics,
       lyrics: var_lyrics,
       durationMs: var_durationMs,
       bitrate: var_bitrate,
@@ -603,11 +816,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_needCover = sse_decode_bool(deserializer);
     var var_probeCoverMeta = sse_decode_bool(deserializer);
     var var_needLyrics = sse_decode_bool(deserializer);
+    var var_probeLyricsMeta = sse_decode_bool(deserializer);
     var var_needAudioProps = sse_decode_bool(deserializer);
     return AudioTagReadOptions(
       needCover: var_needCover,
       probeCoverMeta: var_probeCoverMeta,
       needLyrics: var_needLyrics,
+      probeLyricsMeta: var_probeLyricsMeta,
       needAudioProps: var_needAudioProps,
     );
   }
@@ -684,6 +899,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CoverImagePayload sse_decode_box_autoadd_cover_image_payload(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_cover_image_payload(deserializer));
+  }
+
+  @protected
+  CoverProcessOptions sse_decode_box_autoadd_cover_process_options(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_cover_process_options(deserializer));
+  }
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_32(deserializer));
@@ -693,6 +924,51 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_64(deserializer));
+  }
+
+  @protected
+  int sse_decode_box_autoadd_u_8(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_8(deserializer));
+  }
+
+  @protected
+  CoverImagePayload sse_decode_cover_image_payload(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_bytes = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_mime = sse_decode_String(deserializer);
+    var var_width = sse_decode_u_32(deserializer);
+    var var_height = sse_decode_u_32(deserializer);
+    return CoverImagePayload(
+      bytes: var_bytes,
+      mime: var_mime,
+      width: var_width,
+      height: var_height,
+    );
+  }
+
+  @protected
+  CoverProcessOptions sse_decode_cover_process_options(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_maxDimension = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_maxSizeBytes = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_jpegQuality = sse_decode_opt_box_autoadd_u_8(deserializer);
+    return CoverProcessOptions(
+      maxDimension: var_maxDimension,
+      maxSizeBytes: var_maxSizeBytes,
+      jpegQuality: var_jpegQuality,
+    );
+  }
+
+  @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint8List(len_);
   }
 
   @protected
@@ -708,6 +984,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  CoverImagePayload? sse_decode_opt_box_autoadd_cover_image_payload(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_cover_image_payload(deserializer));
     } else {
       return null;
     }
@@ -730,6 +1019,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_u_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_8(deserializer));
     } else {
       return null;
     }
@@ -824,6 +1124,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_u_64(self.coverSize, serializer);
     sse_encode_opt_list_prim_u_8_strict(self.cover, serializer);
     sse_encode_opt_String(self.coverMime, serializer);
+    sse_encode_bool(self.hasLyrics, serializer);
     sse_encode_opt_String(self.lyrics, serializer);
     sse_encode_opt_box_autoadd_u_64(self.durationMs, serializer);
     sse_encode_opt_box_autoadd_u_32(self.bitrate, serializer);
@@ -840,6 +1141,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.needCover, serializer);
     sse_encode_bool(self.probeCoverMeta, serializer);
     sse_encode_bool(self.needLyrics, serializer);
+    sse_encode_bool(self.probeLyricsMeta, serializer);
     sse_encode_bool(self.needAudioProps, serializer);
   }
 
@@ -901,6 +1203,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_cover_image_payload(
+    CoverImagePayload self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_cover_image_payload(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_cover_process_options(
+    CoverProcessOptions self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_cover_process_options(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self, serializer);
@@ -910,6 +1230,47 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_8(self, serializer);
+  }
+
+  @protected
+  void sse_encode_cover_image_payload(
+    CoverImagePayload self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.bytes, serializer);
+    sse_encode_String(self.mime, serializer);
+    sse_encode_u_32(self.width, serializer);
+    sse_encode_u_32(self.height, serializer);
+  }
+
+  @protected
+  void sse_encode_cover_process_options(
+    CoverProcessOptions self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_u_32(self.maxDimension, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.maxSizeBytes, serializer);
+    sse_encode_opt_box_autoadd_u_8(self.jpegQuality, serializer);
+  }
+
+  @protected
+  void sse_encode_list_prim_u_8_loose(
+    List<int> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint8List(
+      self is Uint8List ? self : Uint8List.fromList(self),
+    );
   }
 
   @protected
@@ -933,6 +1294,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_cover_image_payload(
+    CoverImagePayload? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_cover_image_payload(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -949,6 +1323,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_u_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_8(self, serializer);
     }
   }
 

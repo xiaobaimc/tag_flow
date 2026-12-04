@@ -31,8 +31,14 @@ class AutoTagConfig {
   /// 是否剔除歌词头尾的演职员/元信息/版权声明行
   final bool filterLyricMetadata;
 
-  /// 封面目标尺寸（默认 800×800）
-  final int coverSize;
+  /// 封面最大分辨率（像素，null 表示不限制；默认 800×800）
+  final int? coverMaxDimension;
+
+  /// 封面最大体积（KB，null 表示不限制；默认 500 KB）
+  final int? coverMaxSizeKb;
+
+  /// 是否在左侧曲目列表显示封面缩略图（关闭可进一步降低大曲库内存占用）
+  final bool showListCoverThumbnails;
 
   /// 自动补齐哪些字段
   final bool fillTitle;
@@ -41,6 +47,8 @@ class AutoTagConfig {
   final bool fillCover;
   final bool fillLyrics;
   final bool fillExtraTags;
+
+  static const Object _unset = Object();
 
   const AutoTagConfig({
     this.overwriteExisting = false,
@@ -51,7 +59,9 @@ class AutoTagConfig {
     this.includeTranslation = true,
     this.includeRomaji = true,
     this.filterLyricMetadata = true,
-    this.coverSize = 800,
+    this.coverMaxDimension = 800,
+    this.coverMaxSizeKb = 500,
+    this.showListCoverThumbnails = true,
     this.fillTitle = true,
     this.fillArtist = true,
     this.fillAlbum = true,
@@ -59,6 +69,19 @@ class AutoTagConfig {
     this.fillLyrics = true,
     this.fillExtraTags = true,
   });
+
+  /// 兼容旧语义：拉取在线封面时的期望请求边长（不限制分辨率时请求 1200 或原图）
+  int get coverSize => coverMaxDimension ?? 0;
+
+  /// 是否配置了封面分辨率或体积压缩限制
+  bool get hasCoverConstraints =>
+      (coverMaxDimension != null && coverMaxDimension! > 0) ||
+      (coverMaxSizeKb != null && coverMaxSizeKb! > 0);
+
+  int? get coverMaxSizeBytes =>
+      (coverMaxSizeKb != null && coverMaxSizeKb! > 0)
+      ? coverMaxSizeKb! * 1024
+      : null;
 
   AutoTagConfig copyWith({
     bool? overwriteExisting,
@@ -69,7 +92,9 @@ class AutoTagConfig {
     bool? includeTranslation,
     bool? includeRomaji,
     bool? filterLyricMetadata,
-    int? coverSize,
+    Object? coverMaxDimension = _unset,
+    Object? coverMaxSizeKb = _unset,
+    bool? showListCoverThumbnails,
     bool? fillTitle,
     bool? fillArtist,
     bool? fillAlbum,
@@ -88,7 +113,14 @@ class AutoTagConfig {
       includeTranslation: includeTranslation ?? this.includeTranslation,
       includeRomaji: includeRomaji ?? this.includeRomaji,
       filterLyricMetadata: filterLyricMetadata ?? this.filterLyricMetadata,
-      coverSize: coverSize ?? this.coverSize,
+      coverMaxDimension: identical(coverMaxDimension, _unset)
+          ? this.coverMaxDimension
+          : coverMaxDimension as int?,
+      coverMaxSizeKb: identical(coverMaxSizeKb, _unset)
+          ? this.coverMaxSizeKb
+          : coverMaxSizeKb as int?,
+      showListCoverThumbnails:
+          showListCoverThumbnails ?? this.showListCoverThumbnails,
       fillTitle: fillTitle ?? this.fillTitle,
       fillArtist: fillArtist ?? this.fillArtist,
       fillAlbum: fillAlbum ?? this.fillAlbum,
@@ -198,7 +230,8 @@ class AutoTagPipeline {
         preferredSize: config.coverSize,
       );
       if (cover != null) {
-        return (cover: cover, source: cand, candidates: ranked);
+        final processed = await _applyCoverConstraints(cover, config);
+        return (cover: processed, source: cand, candidates: ranked);
       }
     }
 
@@ -342,11 +375,7 @@ class AutoTagPipeline {
         config.fillLyrics && (config.overwriteExisting || !track.hasLyrics);
 
     final coverFuture = needCover
-        ? _fetchCoverWithFallback(
-            selected,
-            fallbackCandidates,
-            config.coverSize,
-          )
+        ? _fetchCoverWithFallback(selected, fallbackCandidates, config)
         : Future<CoverImageData?>.value(null);
     final lyricsFuture = needLyrics
         ? _fetchLyricsWithFallback(
@@ -358,11 +387,15 @@ class AutoTagPipeline {
         : Future<LyricFetchResult?>.value(null);
 
     final (cover, lyrics) = await (coverFuture, lyricsFuture).wait;
-    final effectiveLyrics =
-        lyrics?.formattedLyrics ??
-        (config.fillLyrics && missingLrcFile && track.hasLyrics
-            ? track.lyrics
-            : null);
+    String? effectiveLyrics = lyrics?.formattedLyrics;
+    if (effectiveLyrics == null &&
+        config.fillLyrics &&
+        missingLrcFile &&
+        track.hasLyrics) {
+      effectiveLyrics = track.lyricsLoaded
+          ? track.lyrics
+          : await tagRepository.readTrackLyrics(track.filePath);
+    }
 
     return MetadataPatch(
       title: config.fillTitle ? selected.title : null,
@@ -434,6 +467,8 @@ class AutoTagPipeline {
       discNumber: nextDiscNum,
       draftCoverBytes: applyCover ? patch.coverBytes : track.draftCoverBytes,
       coverMime: applyCover ? patch.coverMime : track.coverMime,
+      hasSavedLyrics: applyLyrics ? true : track.hasSavedLyrics,
+      lyricsLoaded: applyLyrics ? true : track.lyricsLoaded,
       lyrics: applyLyrics ? patch.lyrics : track.lyrics,
       coverDirty: track.coverDirty || applyCover,
       hasUnsavedEdits: true,
@@ -449,15 +484,16 @@ class AutoTagPipeline {
   Future<CoverImageData?> _fetchCoverWithFallback(
     MetadataCandidate primary,
     List<MetadataCandidate> fallbacks,
-    int coverSize,
+    AutoTagConfig config,
   ) async {
+    final coverSize = config.coverSize;
     final primaryProvider = _providers[primary.platform];
     if (primaryProvider != null) {
       final img = await primaryProvider.fetchCover(
         primary,
         preferredSize: coverSize,
       );
-      if (img != null) return img;
+      if (img != null) return _applyCoverConstraints(img, config);
     }
 
     for (final cand in fallbacks) {
@@ -469,9 +505,27 @@ class AutoTagPipeline {
       final provider = _providers[cand.platform];
       if (provider == null) continue;
       final img = await provider.fetchCover(cand, preferredSize: coverSize);
-      if (img != null) return img;
+      if (img != null) return _applyCoverConstraints(img, config);
     }
     return null;
+  }
+
+  /// 按用户设置的封面最大分辨率与最大体积对下载到的封面执行 Rust 侧缩放压缩
+  Future<CoverImageData> _applyCoverConstraints(
+    CoverImageData raw,
+    AutoTagConfig config,
+  ) async {
+    if (!config.hasCoverConstraints) return raw;
+    try {
+      final processed = await tagRepository.processCoverBytes(
+        raw.bytes,
+        maxDimension: config.coverMaxDimension,
+        maxSizeBytes: config.coverMaxSizeBytes,
+      );
+      return CoverImageData(bytes: processed.bytes, mimeType: processed.mime);
+    } catch (_) {
+      return raw;
+    }
   }
 
   Future<LyricFetchResult?> _fetchLyricsWithFallback(

@@ -343,10 +343,13 @@ class QQMusicMetadataProvider implements MusicMetadataProvider {
 
     if (vs1.isNotEmpty) {
       final urls = [
-        'https://y.gtimg.cn/music/photo_new/T062R${preferredSize}x${preferredSize}M000$vs1.jpg',
+        if (preferredSize <= 0 || preferredSize > 800)
+          'https://y.gtimg.cn/music/photo_new/T062M000$vs1.jpg',
+        if (preferredSize > 0)
+          'https://y.gtimg.cn/music/photo_new/T062R${_qqCdnSize(preferredSize)}x${_qqCdnSize(preferredSize)}M000$vs1.jpg',
         'https://y.gtimg.cn/music/photo_new/T062M000$vs1.jpg',
       ];
-      for (final url in urls) {
+      for (final url in urls.toSet()) {
         final img = await _downloadImage(url);
         if (img != null) return img;
       }
@@ -355,18 +358,29 @@ class QQMusicMetadataProvider implements MusicMetadataProvider {
     return null;
   }
 
+  static int _qqCdnSize(int preferredSize) {
+    if (preferredSize <= 300) return 300;
+    if (preferredSize <= 500) return 500;
+    return 800;
+  }
+
   Future<CoverImageData?> _tryFetchAlbumPic(
     String picId,
     int preferredSize,
   ) async {
+    final cdnSize = _qqCdnSize(preferredSize > 0 ? preferredSize : 800);
     final urls = [
-      'https://y.gtimg.cn/music/photo_new/T002R${preferredSize}x${preferredSize}M000$picId.jpg',
-      if (preferredSize != 500)
+      // 不限制分辨率或目标 > 800 时优先尝试原图，由 Rust 按需精确缩放
+      if (preferredSize <= 0 || preferredSize > 800)
+        'https://y.gtimg.cn/music/photo_new/T002M000$picId.jpg',
+      'https://y.gtimg.cn/music/photo_new/T002R${cdnSize}x${cdnSize}M000$picId.jpg',
+      if (cdnSize != 500)
         'https://y.gtimg.cn/music/photo_new/T002R500x500M000$picId.jpg',
-      'https://y.gtimg.cn/music/photo_new/T002R300x300M000$picId.jpg',
+      if (cdnSize != 300)
+        'https://y.gtimg.cn/music/photo_new/T002R300x300M000$picId.jpg',
       'https://y.gtimg.cn/music/photo_new/T002M000$picId.jpg',
     ];
-    for (final url in urls) {
+    for (final url in urls.toSet()) {
       final img = await _downloadImage(url);
       if (img != null) return img;
     }

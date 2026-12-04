@@ -52,6 +52,8 @@ class AudioTrackSnapshot {
   final String? genre;
   final String? composer;
   final String? comment;
+  final bool hasLyrics;
+  final bool lyricsLoaded;
   final String? lyrics;
   final bool hasCover;
   final int? coverByteLength;
@@ -70,6 +72,8 @@ class AudioTrackSnapshot {
     this.genre,
     this.composer,
     this.comment,
+    this.hasLyrics = false,
+    this.lyricsLoaded = true,
     this.lyrics,
     this.hasCover = false,
     this.coverByteLength,
@@ -90,6 +94,8 @@ class AudioTrackSnapshot {
       genre: track.genre,
       composer: track.composer,
       comment: track.comment,
+      hasLyrics: track.hasLyrics,
+      lyricsLoaded: track.lyricsLoaded,
       lyrics: track.lyrics,
       hasCover: track.hasSavedCover,
       coverByteLength: track.savedCoverSize,
@@ -116,6 +122,10 @@ class AudioTrack {
   /// 仅当用户对封面做了未保存修改（[coverDirty] == true）时临时持有的草稿封面字节
   final Uint8List? draftCoverBytes;
   final String? coverMime;
+
+  /// 磁盘文件（或同名 .lrc）是否存在歌词，以及完整歌词文本是否已按需加载到内存
+  final bool hasSavedLyrics;
+  final bool lyricsLoaded;
   final String? lyrics;
 
   // 扩展标签（标签编辑器）
@@ -160,6 +170,8 @@ class AudioTrack {
     this.savedCoverSize,
     this.draftCoverBytes,
     this.coverMime,
+    this.hasSavedLyrics = false,
+    this.lyricsLoaded = true,
     this.lyrics,
     this.albumArtist,
     this.year,
@@ -190,7 +202,9 @@ class AudioTrack {
   bool get hasCover => coverDirty
       ? (draftCoverBytes != null && draftCoverBytes!.isNotEmpty)
       : hasSavedCover;
-  bool get hasLyrics => lyrics != null && lyrics!.trim().isNotEmpty;
+  bool get hasLyrics => lyricsLoaded
+      ? (lyrics != null && lyrics!.trim().isNotEmpty)
+      : hasSavedLyrics;
 
   /// 是否所有自动补齐目标元数据（标题、艺术家、专辑、封面、歌词）均已齐全
   bool get isMetadataComplete =>
@@ -238,7 +252,9 @@ class AudioTrack {
       TrackField.genre => _normText(genre) != _normText(snap.genre),
       TrackField.composer => _normText(composer) != _normText(snap.composer),
       TrackField.comment => _normText(comment) != _normText(snap.comment),
-      TrackField.lyrics => _normLyrics(lyrics) != _normLyrics(snap.lyrics),
+      TrackField.lyrics => (!lyricsLoaded && !snap.lyricsLoaded)
+          ? false
+          : _normLyrics(lyrics) != _normLyrics(snap.lyrics),
       TrackField.cover => coverDirty,
     };
   }
@@ -263,7 +279,7 @@ class AudioTrack {
       TrackField.lyrics =>
         snap.lyrics != null && snap.lyrics!.trim().isNotEmpty
             ? '原有 ${snap.lyrics!.split('\n').length} 行歌词'
-            : null,
+            : (snap.hasLyrics ? '原有歌词' : null),
       TrackField.cover =>
         snap.hasCover
             ? (snap.coverByteLength != null && snap.coverByteLength! > 0
@@ -301,7 +317,11 @@ class AudioTrack {
       TrackField.genre => copyWith(genre: snap.genre),
       TrackField.composer => copyWith(composer: snap.composer),
       TrackField.comment => copyWith(comment: snap.comment),
-      TrackField.lyrics => copyWith(lyrics: snap.lyrics),
+      TrackField.lyrics => copyWith(
+        lyrics: snap.lyrics,
+        hasSavedLyrics: snap.hasLyrics,
+        lyricsLoaded: snap.lyricsLoaded,
+      ),
       TrackField.cover => copyWith(
         hasSavedCover: snap.hasCover,
         savedCoverSize: snap.coverByteLength,
@@ -328,6 +348,8 @@ class AudioTrack {
     Object? savedCoverSize = _unset,
     Object? draftCoverBytes = _unset,
     Object? coverMime = _unset,
+    bool? hasSavedLyrics,
+    bool? lyricsLoaded,
     Object? lyrics = _unset,
     Object? albumArtist = _unset,
     Object? year = _unset,
@@ -368,6 +390,8 @@ class AudioTrack {
       coverMime: identical(coverMime, _unset)
           ? this.coverMime
           : coverMime as String?,
+      hasSavedLyrics: hasSavedLyrics ?? this.hasSavedLyrics,
+      lyricsLoaded: lyricsLoaded ?? this.lyricsLoaded,
       lyrics: identical(lyrics, _unset) ? this.lyrics : lyrics as String?,
       albumArtist: identical(albumArtist, _unset)
           ? this.albumArtist

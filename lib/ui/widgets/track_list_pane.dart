@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,6 +33,8 @@ class TrackListPane extends StatefulWidget {
 
 class _TrackListPaneState extends State<TrackListPane> {
   late final TextEditingController _searchCtrl;
+  final ValueNotifier<bool> _isScrollingNotifier = ValueNotifier<bool>(false);
+  Timer? _scrollIdleTimer;
 
   @override
   void initState() {
@@ -47,8 +52,35 @@ class _TrackListPaneState extends State<TrackListPane> {
 
   @override
   void dispose() {
+    _scrollIdleTimer?.cancel();
+    _isScrollingNotifier.dispose();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    if (notification is ScrollStartNotification ||
+        notification is ScrollUpdateNotification) {
+      if (!_isScrollingNotifier.value) {
+        _isScrollingNotifier.value = true;
+      }
+      _scrollIdleTimer?.cancel();
+      _scrollIdleTimer = Timer(const Duration(milliseconds: 140), () {
+        if (mounted && _isScrollingNotifier.value) {
+          _isScrollingNotifier.value = false;
+        }
+      });
+    } else if (notification is ScrollEndNotification) {
+      _scrollIdleTimer?.cancel();
+      // 略微延后 100ms，待滚动末帧呈帧完成后再放行 IO 线程图片解码
+      _scrollIdleTimer = Timer(const Duration(milliseconds: 100), () {
+        if (mounted && _isScrollingNotifier.value) {
+          _isScrollingNotifier.value = false;
+        }
+      });
+    }
+    return false;
   }
 
   @override
@@ -273,43 +305,47 @@ class _TrackListPaneState extends State<TrackListPane> {
                     ],
                   ),
                 )
-              : ListView.separated(
-                  itemCount: filteredIndices.length,
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  separatorBuilder: (_, _) => const Divider(indent: 66),
-                  itemBuilder: (context, viewIdx) {
-                    final realIndex = filteredIndices[viewIdx];
-                    final isSelected = controller.selectedIndices.contains(
-                      realIndex,
-                    );
-                    final isPrimarySelected =
-                        realIndex == controller.selectedIndex;
-                    return _TrackListTile(
-                      key: ValueKey(controller.tracks[realIndex].filePath),
-                      controller: controller,
-                      trackIndex: realIndex,
-                      isSelected: isSelected,
-                      isPrimarySelected: isPrimarySelected,
-                      showCheckbox: isSelectionMode,
-                      onTap: () {
-                        final keys = HardwareKeyboard.instance;
-                        if (keys.isShiftPressed) {
-                          controller.selectTrackRange(realIndex);
-                        } else if (keys.isControlPressed ||
-                            keys.isMetaPressed) {
-                          controller.toggleTrackSelection(realIndex);
-                        } else if (isSelectionMode) {
-                          controller.toggleTrackSelection(realIndex);
-                        } else {
-                          controller.selectTrack(realIndex);
-                        }
-                      },
-                      onToggleCheckbox: () =>
-                          controller.toggleTrackSelection(realIndex),
-                      onRemoveSingle: () =>
-                          widget.onRequestRemoveTracks({realIndex}),
-                    );
-                  },
+              : NotificationListener<ScrollNotification>(
+                  onNotification: _handleScrollNotification,
+                  child: ListView.separated(
+                    itemCount: filteredIndices.length,
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    separatorBuilder: (_, _) => const Divider(indent: 66),
+                    itemBuilder: (context, viewIdx) {
+                      final realIndex = filteredIndices[viewIdx];
+                      final isSelected = controller.selectedIndices.contains(
+                        realIndex,
+                      );
+                      final isPrimarySelected =
+                          realIndex == controller.selectedIndex;
+                      return _TrackListTile(
+                        key: ValueKey(controller.tracks[realIndex].filePath),
+                        controller: controller,
+                        trackIndex: realIndex,
+                        isSelected: isSelected,
+                        isPrimarySelected: isPrimarySelected,
+                        showCheckbox: isSelectionMode,
+                        isScrollingListenable: _isScrollingNotifier,
+                        onTap: () {
+                          final keys = HardwareKeyboard.instance;
+                          if (keys.isShiftPressed) {
+                            controller.selectTrackRange(realIndex);
+                          } else if (keys.isControlPressed ||
+                              keys.isMetaPressed) {
+                            controller.toggleTrackSelection(realIndex);
+                          } else if (isSelectionMode) {
+                            controller.toggleTrackSelection(realIndex);
+                          } else {
+                            controller.selectTrack(realIndex);
+                          }
+                        },
+                        onToggleCheckbox: () =>
+                            controller.toggleTrackSelection(realIndex),
+                        onRemoveSingle: () =>
+                            widget.onRequestRemoveTracks({realIndex}),
+                      );
+                    },
+                  ),
                 ),
         ),
       ],
@@ -324,6 +360,7 @@ class _TrackListTile extends StatefulWidget {
   final bool isSelected;
   final bool isPrimarySelected;
   final bool showCheckbox;
+  final ValueListenable<bool> isScrollingListenable;
   final VoidCallback onTap;
   final VoidCallback onToggleCheckbox;
   final VoidCallback onRemoveSingle;
@@ -335,6 +372,7 @@ class _TrackListTile extends StatefulWidget {
     required this.isSelected,
     required this.isPrimarySelected,
     required this.showCheckbox,
+    required this.isScrollingListenable,
     required this.onTap,
     required this.onToggleCheckbox,
     required this.onRemoveSingle,
@@ -591,16 +629,21 @@ class _TrackListTileState extends State<_TrackListTile> {
         color: scheme.onSurfaceVariant,
       ),
     );
-    if (!track.hasCover) return fallback;
+    if (!track.hasCover || !widget.controller.config.showListCoverThumbnails) {
+      return fallback;
+    }
 
     return TrackCoverBuilder(
-      coverStore: widget.controller.coverStore,
+      coverStore: widget.controller.thumbnailStore,
       filePath: track.filePath,
       hasSavedCover: track.hasSavedCover,
       coverDirty: track.coverDirty,
       draftCoverBytes: track.draftCoverBytes,
+      isScrollingListenable: widget.isScrollingListenable,
       builder: (context, coverBytes) {
         if (coverBytes == null || coverBytes.isEmpty) return fallback;
+        // 正常 96×96 Rust 缩略图直接使用 MemoryImage（可与 ImageCache 精确同步命中，且免去二次 ResizeImage 解码开销）
+        final needResize = track.coverDirty || coverBytes.length > 64 * 1024;
         return ClipRRect(
           borderRadius: BorderRadius.circular(6),
           child: Image.memory(
@@ -608,7 +651,7 @@ class _TrackListTileState extends State<_TrackListTile> {
             width: 44,
             height: 44,
             fit: BoxFit.cover,
-            cacheWidth: 88,
+            cacheWidth: needResize ? 88 : null,
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => fallback,
           ),

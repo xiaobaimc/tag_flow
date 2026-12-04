@@ -195,12 +195,12 @@ class TagRepository {
     return files;
   }
 
-  /// 读取单个音频文件的完整标签与基础属性（默认仅探测封面是否存在/大小，不常驻封面原图字节）
+  /// 读取单个音频文件的标签与基础属性（默认仅探测封面与歌词是否存在，不常驻封面原图与完整歌词文本）
   Future<AudioTrack> readTrack(
     String filePath, {
     bool needCover = false,
     bool probeCoverMeta = true,
-    bool needLyrics = true,
+    bool needLyrics = false,
     bool needAudioProps = true,
   }) async {
     final info = await readAudioTag(
@@ -209,13 +209,19 @@ class TagRepository {
         needCover: needCover,
         probeCoverMeta: probeCoverMeta,
         needLyrics: needLyrics,
+        probeLyricsMeta: !needLyrics,
         needAudioProps: needAudioProps,
       ),
     );
 
-    var resolvedLyrics = _normalizeLyrics(info.lyrics);
-    if (needLyrics && resolvedLyrics == null) {
-      resolvedLyrics = await readExternalLrcFile(filePath);
+    String? resolvedLyrics;
+    bool hasSavedLyrics;
+    if (needLyrics) {
+      resolvedLyrics = _normalizeLyrics(info.lyrics);
+      resolvedLyrics ??= await readExternalLrcFile(filePath);
+      hasSavedLyrics = resolvedLyrics != null;
+    } else {
+      hasSavedLyrics = info.hasLyrics || hasExternalLrcFile(filePath);
     }
 
     return AudioTrack(
@@ -237,6 +243,8 @@ class TagRepository {
       hasSavedCover: info.hasCover,
       savedCoverSize: info.coverSize?.toInt(),
       coverMime: info.coverMime,
+      hasSavedLyrics: hasSavedLyrics,
+      lyricsLoaded: needLyrics,
       lyrics: resolvedLyrics,
       durationMs: info.durationMs?.toInt(),
       bitrate: info.bitrate,
@@ -248,18 +256,79 @@ class TagRepository {
   Future<({Uint8List bytes, String? mime})?> readTrackCover(
     String filePath,
   ) async {
-    final info = await readAudioTag(
+    final payload = await readAudioCover(path: filePath);
+    if (payload == null || payload.bytes.isEmpty) return null;
+    return (bytes: payload.bytes, mime: payload.mime);
+  }
+
+  /// 按需在 Rust 侧直接生成小体积列表缩略图（默认 96×96 JPEG，约 3~6 KB）
+  Future<Uint8List?> readTrackCoverThumbnail(
+    String filePath, {
+    int maxDimension = 96,
+  }) async {
+    final payload = await readAudioCover(
       path: filePath,
-      options: const AudioTagReadOptions(
-        needCover: true,
-        probeCoverMeta: false,
-        needLyrics: false,
-        needAudioProps: false,
+      maxDimension: maxDimension,
+    );
+    if (payload == null || payload.bytes.isEmpty) return null;
+    return payload.bytes;
+  }
+
+  /// 按需读取单个音频文件的完整歌词（优先内嵌，缺失时回退同目录同名 .lrc）
+  Future<String?> readTrackLyrics(String filePath) async {
+    final embedded = _normalizeLyrics(await readAudioLyrics(path: filePath));
+    if (embedded != null) return embedded;
+    return readExternalLrcFile(filePath);
+  }
+
+  /// 按目标分辨率与文件体积上限在 Rust 侧缩放/压缩封面图
+  Future<({Uint8List bytes, String mime, int width, int height})>
+  processCoverBytes(
+    Uint8List bytes, {
+    int? maxDimension,
+    int? maxSizeBytes,
+    int? jpegQuality,
+  }) async {
+    final hasDimLimit = maxDimension != null && maxDimension > 0;
+    final hasSizeLimit = maxSizeBytes != null && maxSizeBytes > 0;
+    if (!hasDimLimit && !hasSizeLimit) {
+      return (bytes: bytes, mime: _detectMimeFallback(bytes), width: 0, height: 0);
+    }
+    final payload = await processCoverImage(
+      bytes: bytes,
+      options: CoverProcessOptions(
+        maxDimension: hasDimLimit ? maxDimension : null,
+        maxSizeBytes: hasSizeLimit ? BigInt.from(maxSizeBytes) : null,
+        jpegQuality: jpegQuality,
       ),
     );
-    final bytes = info.cover;
-    if (bytes == null || bytes.isEmpty) return null;
-    return (bytes: bytes, mime: info.coverMime);
+    return (
+      bytes: payload.bytes,
+      mime: payload.mime,
+      width: payload.width,
+      height: payload.height,
+    );
+  }
+
+  static String _detectMimeFallback(Uint8List bytes) {
+    if (bytes.length >= 4 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return 'image/png';
+    }
+    if (bytes.length >= 4 &&
+        bytes[0] == 0x47 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x38) {
+      return 'image/gif';
+    }
+    if (bytes.length >= 2 && bytes[0] == 0x42 && bytes[1] == 0x4D) {
+      return 'image/bmp';
+    }
+    return 'image/jpeg';
   }
 
   /// 自动补全模式：按 [lyricSaveTarget] 将补丁回写到音频文件与/或同名 .lrc 文件
@@ -305,18 +374,11 @@ class TagRepository {
     LyricSaveTarget lyricSaveTarget = LyricSaveTarget.embeddedOnly,
   }) async {
     String? embeddedLyricsToWrite = track.lyrics;
-    if (!lyricSaveTarget.writeEmbedded) {
-      // 仅写入 .lrc 时保留音频文件中原有的内嵌歌词，不误删
-      final existing = await readAudioTag(
-        path: track.filePath,
-        options: const AudioTagReadOptions(
-          needCover: false,
-          probeCoverMeta: false,
-          needLyrics: true,
-          needAudioProps: false,
-        ),
+    if (!lyricSaveTarget.writeEmbedded || !track.lyricsLoaded) {
+      // 仅写入 .lrc 或曲目歌词尚未按需加载时，保留音频文件中原有的内嵌歌词，避免误删
+      embeddedLyricsToWrite = _normalizeLyrics(
+        await readAudioLyrics(path: track.filePath),
       );
-      embeddedLyricsToWrite = _normalizeLyrics(existing.lyrics);
     }
 
     await saveAudioTagEditor(
@@ -341,7 +403,10 @@ class TagRepository {
       ),
     );
 
-    if (lyricSaveTarget.writeLrcFile && track.hasLyrics) {
+    if (lyricSaveTarget.writeLrcFile &&
+        track.lyricsLoaded &&
+        track.lyrics != null &&
+        track.lyrics!.trim().isNotEmpty) {
       await writeExternalLrcFile(track.filePath, track.lyrics!);
     }
   }

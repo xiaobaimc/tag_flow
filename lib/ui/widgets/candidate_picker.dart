@@ -19,6 +19,9 @@ class CandidatePicker extends StatefulWidget {
     required this.onSelectCandidate,
   });
 
+  /// 清理候选列表的远程封面缩略图静态缓存（用于清空工作台释放内存）
+  static void clearRemoteThumbCache() => _RemoteCoverThumbState.clearCache();
+
   @override
   State<CandidatePicker> createState() => _CandidatePickerState();
 }
@@ -311,6 +314,15 @@ class _CandidatePickerState extends State<CandidatePicker> {
           : normalized;
       return '$base?param=80y80';
     }
+    if (platform == MusicPlatform.qqMusic) {
+      // 将 QQ 音乐 800×800 封面 URL 替换为 150×150 小图，避免 36×36 候选缩略图下载并缓存大图
+      return normalized
+          .replaceAll('T002R800x800M000', 'T002R150x150M000')
+          .replaceAll('T062R800x800M000', 'T062R150x150M000');
+    }
+    if (platform == MusicPlatform.kugou) {
+      return normalized.replaceAll('/800/', '/150/');
+    }
     return normalized;
   }
 
@@ -393,10 +405,14 @@ class _RemoteCoverThumb extends StatefulWidget {
 }
 
 class _RemoteCoverThumbState extends State<_RemoteCoverThumb> {
-  static const int _maxCacheEntries = 200;
+  static const int _maxCacheEntries = 60;
   static final Map<String, Uint8List> _cache = <String, Uint8List>{};
   static final Map<String, Future<Uint8List?>> _inFlight =
       <String, Future<Uint8List?>>{};
+
+  static void clearCache() {
+    _cache.clear();
+  }
 
   Uint8List? _bytes;
 

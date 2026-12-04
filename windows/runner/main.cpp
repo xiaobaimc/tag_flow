@@ -19,6 +19,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
+  // Windows 端禁用 Impeller，规避 NVIDIA 显卡驱动 (nvwgf2umx.dll) 在快速滚动长列表时
+  // 触发的 ANGLE/D3D11 多线程渲染竞争崩溃 (0xc0000409)。
+  // TODO: 待 Flutter Windows Impeller 稳定性修复后移除
+  project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
+
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 

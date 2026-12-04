@@ -10,9 +10,9 @@ import 'ui/tag_flow_app.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // 收紧全局解码图缓存上限，避免长列表滚动时 MemoryImage 长期保活封面原图字节与位图
-  PaintingBinding.instance.imageCache.maximumSize = 200;
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 20 * 1024 * 1024;
+  // 收紧全局解码图缓存上限（须略高于 thumbnailStore 的 80 条上限，确保缓存命中的缩略图无需在滚屏时重复解码）
+  PaintingBinding.instance.imageCache.maximumSize = 100;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 10 * 1024 * 1024;
   AppLicenses.register();
   await RustLib.init();
 

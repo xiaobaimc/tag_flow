@@ -167,15 +167,24 @@ class _BatchEditPanelState extends State<BatchEditPanel> {
     );
     final path = file?.path;
     if (path == null) return;
-    final bytes = await File(path).readAsBytes();
-    final mime =
-        CoverDownloadHelper.detectImageMime(bytes, null) ?? 'image/jpeg';
+    final rawBytes = await File(path).readAsBytes();
+    final rawMime =
+        CoverDownloadHelper.detectImageMime(rawBytes, null) ?? 'image/jpeg';
+    final processed = await widget.controller.processCoverWithConfig(
+      rawBytes,
+      rawMime,
+    );
     if (!mounted) return;
     setState(() {
-      _batchCoverBytes = bytes;
-      _batchCoverMime = mime;
+      _batchCoverBytes = processed.bytes;
+      _batchCoverMime = processed.mime;
       _applyCover = true;
     });
+    if (processed.bytes.length < rawBytes.length) {
+      final beforeKb = (rawBytes.length / 1024).toStringAsFixed(0);
+      final afterKb = (processed.bytes.length / 1024).toStringAsFixed(0);
+      widget.controller.notifyInfo('批量封面已按设置压缩：$beforeKb KB → $afterKb KB');
+    }
   }
 
   Future<void> _applyAndSave() async {

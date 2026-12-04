@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -86,6 +87,9 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
     _boundListenable = widget.controller.trackListenable(widget.trackIndex);
     _boundListenable!.addListener(_onTrackChanged);
     _syncFromTrack(_boundListenable!.value, force: true);
+    if (!_boundListenable!.value.lyricsLoaded) {
+      unawaited(widget.controller.ensureTrackLyricsLoaded(widget.trackIndex));
+    }
   }
 
   void _onTrackChanged() {
@@ -160,6 +164,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
     final composer = _composerCtrl.text.trim();
     final comment = _commentCtrl.text.trim();
     final lyrics = _lyricsCtrl.text;
+    final lyricsLoaded = _boundListenable?.value.lyricsLoaded ?? true;
 
     widget.controller.updateTrackDraft(
       widget.trackIndex,
@@ -187,8 +192,8 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
       clearComposer: composer.isEmpty,
       comment: comment,
       clearComment: comment.isEmpty,
-      lyrics: lyrics,
-      clearLyrics: lyrics.trim().isEmpty,
+      lyrics: lyricsLoaded ? lyrics : null,
+      clearLyrics: lyricsLoaded && lyrics.trim().isEmpty,
     );
   }
 
@@ -203,7 +208,11 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
     final bytes = await File(path).readAsBytes();
     final mime =
         CoverDownloadHelper.detectImageMime(bytes, null) ?? 'image/jpeg';
-    widget.controller.updateTrackCoverDraft(widget.trackIndex, bytes, mime);
+    await widget.controller.applyLocalCoverDraft(
+      widget.trackIndex,
+      bytes,
+      mime,
+    );
   }
 
   void _removeCover() {
@@ -244,7 +253,10 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final lyricsModified = track.isFieldModified(TrackField.lyrics);
-    final lyricsLineCount = track.hasLyrics
+    final lyricsLineCount =
+        track.lyricsLoaded &&
+            track.lyrics != null &&
+            track.lyrics!.trim().isNotEmpty
         ? track.lyrics!.split('\n').length
         : 0;
     final yearText = _yearCtrl.text.trim();
@@ -477,18 +489,23 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                                       widget.trackIndex,
                                     ),
                                 onPickLocal: _pickCoverImage,
+                                onCompress: () =>
+                                    widget.controller.compressTrackCover(
+                                      widget.trackIndex,
+                                    ),
                                 onRemove: _removeCover,
                                 onRevert: () =>
                                     widget.controller.revertTrackField(
                                       widget.trackIndex,
                                       TrackField.cover,
                                     ),
-                                onDropImageBytes: (bytes, mime) =>
-                                    widget.controller.updateTrackCoverDraft(
-                                      widget.trackIndex,
-                                      bytes,
-                                      mime,
-                                    ),
+                                onDropImageBytes: (bytes, mime) => unawaited(
+                                  widget.controller.applyLocalCoverDraft(
+                                    widget.trackIndex,
+                                    bytes,
+                                    mime,
+                                  ),
+                                ),
                               ),
                             ),
                             const SizedBox(width: 16),
@@ -779,6 +796,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                         const SizedBox(height: 10),
                         TextField(
                           controller: _lyricsCtrl,
+                          enabled: track.lyricsLoaded,
                           onChanged: (_) => _pushDraftToController(),
                           maxLines: 12,
                           minLines: 6,
@@ -787,7 +805,9 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                             height: 1.45,
                           ),
                           decoration: InputDecoration(
-                            hintText: '暂无内嵌歌词，可直接粘贴编辑或点击「网络获取歌词」/「匹配并预览」',
+                            hintText: !track.lyricsLoaded && track.hasSavedLyrics
+                                ? '正在按需加载内嵌歌词...'
+                                : '暂无内嵌歌词，可直接粘贴编辑或点击「网络获取歌词」/「匹配并预览」',
                             enabledBorder: lyricsModified
                                 ? OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(8),

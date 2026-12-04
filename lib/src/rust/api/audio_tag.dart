@@ -7,8 +7,32 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build_parse_options`, `copy_readable_fields`, `detect_mime_type`, `is_blank`, `is_tag_writable_for_file`, `non_empty_trimmed`, `open_for_write`, `parse_year_from_tag`, `read_tagged_file`, `write_lyrics_to_tag`, `write_year_to_tag`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `build_parse_options`, `contains_cjk_or_kana_or_hangul`, `copy_readable_fields_from_tags`, `detect_legacy_encoding_from_bytes`, `detect_mime_type`, `detect_tag_legacy_encoding`, `encode_jpeg`, `encode_png`, `has_adjacent_high_bytes`, `is_blank`, `is_cjk_encoding`, `is_latin1_mojibake_candidate`, `is_tag_writable_for_file`, `latin1_str_to_raw_bytes`, `make_thumbnail_payload`, `mime_str_from_format`, `non_blank_repaired`, `non_empty_trimmed`, `open_for_write`, `ordered_tags`, `parse_year_from_tag`, `read_tagged_file`, `repair_text_with_encoding`, `tag_read_priority`, `write_lyrics_to_tag`, `write_year_to_tag`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+/// 按目标最大边长与体积上限缩放/压缩封面图片（纯内存，不落盘）
+Future<CoverImagePayload> processCoverImage({
+  required List<int> bytes,
+  required CoverProcessOptions options,
+}) => RustLib.instance.api.crateApiAudioTagProcessCoverImage(
+  bytes: bytes,
+  options: options,
+);
+
+/// 仅按需读取音频内嵌封面（跳过音频流属性与歌词解析）；
+/// 传入 `max_dimension`（如 `Some(96)`）时在 Rust 侧直接生成小体积 JPEG 缩略图返回，
+/// 传入 `None` 时返回原始内嵌封面字节（用于编辑器预览/大图查看）。
+Future<CoverImagePayload?> readAudioCover({
+  required String path,
+  int? maxDimension,
+}) => RustLib.instance.api.crateApiAudioTagReadAudioCover(
+  path: path,
+  maxDimension: maxDimension,
+);
+
+/// 仅按需读取音频内嵌歌词（不读取封面与音频流属性）
+Future<String?> readAudioLyrics({required String path}) =>
+    RustLib.instance.api.crateApiAudioTagReadAudioLyrics(path: path);
 
 Future<AudioTagInfo> readAudioTag({
   required String path,
@@ -136,6 +160,7 @@ class AudioTagInfo {
   final BigInt? coverSize;
   final Uint8List? cover;
   final String? coverMime;
+  final bool hasLyrics;
   final String? lyrics;
   final BigInt? durationMs;
   final int? bitrate;
@@ -159,6 +184,7 @@ class AudioTagInfo {
     this.coverSize,
     this.cover,
     this.coverMime,
+    required this.hasLyrics,
     this.lyrics,
     this.durationMs,
     this.bitrate,
@@ -184,6 +210,7 @@ class AudioTagInfo {
       coverSize.hashCode ^
       cover.hashCode ^
       coverMime.hashCode ^
+      hasLyrics.hashCode ^
       lyrics.hashCode ^
       durationMs.hashCode ^
       bitrate.hashCode ^
@@ -211,6 +238,7 @@ class AudioTagInfo {
           coverSize == other.coverSize &&
           cover == other.cover &&
           coverMime == other.coverMime &&
+          hasLyrics == other.hasLyrics &&
           lyrics == other.lyrics &&
           durationMs == other.durationMs &&
           bitrate == other.bitrate &&
@@ -219,18 +247,24 @@ class AudioTagInfo {
 }
 
 class AudioTagReadOptions {
-  /// 是否回传封面原图字节（列表扫描时设为 false，按需展示封面时设为 true）
+  /// 是否回传封面字节（列表扫描时设为 false，按需展示封面时设为 true）
   final bool needCover;
 
   /// 是否探测文件是否存在内嵌封面及其字节大小/MIME（不跨 FFI 回传图片字节）
   final bool probeCoverMeta;
+
+  /// 是否回传完整歌词文本
   final bool needLyrics;
+
+  /// 是否仅探测文件是否存在内嵌歌词（不跨 FFI 回传完整歌词文本）
+  final bool probeLyricsMeta;
   final bool needAudioProps;
 
   const AudioTagReadOptions({
     required this.needCover,
     required this.probeCoverMeta,
     required this.needLyrics,
+    required this.probeLyricsMeta,
     required this.needAudioProps,
   });
 
@@ -242,6 +276,7 @@ class AudioTagReadOptions {
       needCover.hashCode ^
       probeCoverMeta.hashCode ^
       needLyrics.hashCode ^
+      probeLyricsMeta.hashCode ^
       needAudioProps.hashCode;
 
   @override
@@ -252,6 +287,7 @@ class AudioTagReadOptions {
           needCover == other.needCover &&
           probeCoverMeta == other.probeCoverMeta &&
           needLyrics == other.needLyrics &&
+          probeLyricsMeta == other.probeLyricsMeta &&
           needAudioProps == other.needAudioProps;
 }
 
@@ -338,4 +374,67 @@ class AudioTagWriteRequest {
           coverMime == other.coverMime &&
           lyrics == other.lyrics &&
           overwriteExisting == other.overwriteExisting;
+}
+
+/// 封面读取或压缩处理后的图片载荷
+class CoverImagePayload {
+  final Uint8List bytes;
+  final String mime;
+  final int width;
+  final int height;
+
+  const CoverImagePayload({
+    required this.bytes,
+    required this.mime,
+    required this.width,
+    required this.height,
+  });
+
+  @override
+  int get hashCode =>
+      bytes.hashCode ^ mime.hashCode ^ width.hashCode ^ height.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoverImagePayload &&
+          runtimeType == other.runtimeType &&
+          bytes == other.bytes &&
+          mime == other.mime &&
+          width == other.width &&
+          height == other.height;
+}
+
+/// 封面分辨率与体积压缩选项
+class CoverProcessOptions {
+  /// 最大边长（像素），None 或 0 表示不限制分辨率（仅缩小，不放大）
+  final int? maxDimension;
+
+  /// 最大文件体积（字节），None 或 0 表示不限制体积
+  final BigInt? maxSizeBytes;
+
+  /// JPEG 初始压缩质量（40~98，默认 90）
+  final int? jpegQuality;
+
+  const CoverProcessOptions({
+    this.maxDimension,
+    this.maxSizeBytes,
+    this.jpegQuality,
+  });
+
+  static Future<CoverProcessOptions> default_() =>
+      RustLib.instance.api.crateApiAudioTagCoverProcessOptionsDefault();
+
+  @override
+  int get hashCode =>
+      maxDimension.hashCode ^ maxSizeBytes.hashCode ^ jpegQuality.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoverProcessOptions &&
+          runtimeType == other.runtimeType &&
+          maxDimension == other.maxDimension &&
+          maxSizeBytes == other.maxSizeBytes &&
+          jpegQuality == other.jpegQuality;
 }

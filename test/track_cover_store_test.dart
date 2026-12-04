@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tag_flow/controllers/workbench_controller.dart';
 import 'package:tag_flow/lyrics/lyric_serializer.dart';
 import 'package:tag_flow/models/audio_track.dart';
 import 'package:tag_flow/services/auto_tag_pipeline.dart';
+import 'package:tag_flow/services/preferences_service.dart';
 import 'package:tag_flow/services/tag_repository.dart';
 import 'package:tag_flow/services/track_cover_store.dart';
 
@@ -229,14 +231,112 @@ void main() {
       expect(controller.coverStore.cachedCount, 0);
       expect(controller.coverStore.totalBytes, 0);
     });
+
+    test('lazy-loads lyrics on select without marking dirty, and compresses cover via config', () async {
+      final bigCover = _fakeBytes(4096, 5);
+      final smallCover = _fakeBytes(1024, 9);
+      final thumbBytes = _fakeBytes(128, 3);
+      final repo = _CoverFakeRepository(
+        tracks: {
+          r'E:\Music\lazy.mp3': const AudioTrack(
+            filePath: r'E:\Music\lazy.mp3',
+            fileName: 'lazy.mp3',
+            title: '晴天',
+            artist: '周杰伦',
+            album: '叶惠美',
+            hasSavedCover: true,
+            savedCoverSize: 4096,
+            coverMime: 'image/png',
+            hasSavedLyrics: true,
+            lyricsLoaded: false,
+            lyrics: null,
+          ),
+        },
+        covers: {r'E:\Music\lazy.mp3': bigCover},
+        thumbnails: {r'E:\Music\lazy.mp3': thumbBytes},
+        lyricsMap: {r'E:\Music\lazy.mp3': '[00:01.000]故事的小黄花'},
+        compressedResult: smallCover,
+      );
+
+      final controller = WorkbenchController(
+        tagRepository: repo,
+        pipeline: AutoTagPipeline(tagRepository: repo, providers: const []),
+      );
+      addTearDown(controller.dispose);
+
+      await controller.importFiles([r'E:\Music\lazy.mp3']);
+      await Future<void>.delayed(Duration.zero);
+
+      // 自动选中首曲后会按需加载完整歌词，且不产生未保存脏标记
+      final loaded = controller.tracks.first;
+      expect(loaded.lyricsLoaded, isTrue);
+      expect(loaded.lyrics, '[00:01.000]故事的小黄花');
+      expect(loaded.hasUnsavedEdits, isFalse);
+
+      // 列表缩略图独立加载，关闭缩略图开关时立刻释放缓存
+      controller.thumbnailStore.retainCover(r'E:\Music\lazy.mp3');
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.thumbnailStore.peekCover(r'E:\Music\lazy.mp3'), same(thumbBytes));
+      controller.updateShowListCoverThumbnails(false);
+      expect(controller.thumbnailStore.cachedCount, 0);
+
+      // 一键压缩当前封面 -> 写入草稿并标记为已修改
+      await controller.compressTrackCover(0);
+      final compressed = controller.tracks.first;
+      expect(compressed.coverDirty, isTrue);
+      expect(compressed.draftCoverBytes, same(smallCover));
+      expect(compressed.coverMime, 'image/jpeg');
+    });
+
+    test('PreferencesService persists custom and unlimited cover compression settings', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = PreferencesService();
+
+      // 默认配置：800px / 500 KB / 显示列表缩略图
+      final initial = await prefs.loadConfig();
+      expect(initial.coverMaxDimension, 800);
+      expect(initial.coverMaxSizeKb, 500);
+      expect(initial.showListCoverThumbnails, isTrue);
+
+      // 自定义像素与体积 + 关闭列表缩略图
+      await prefs.saveConfig(
+        initial.copyWith(
+          coverMaxDimension: 640,
+          coverMaxSizeKb: 256,
+          showListCoverThumbnails: false,
+        ),
+      );
+      final custom = await prefs.loadConfig();
+      expect(custom.coverMaxDimension, 640);
+      expect(custom.coverMaxSizeKb, 256);
+      expect(custom.showListCoverThumbnails, isFalse);
+
+      // 不限制（null）持久化为 0，读取时准确还原为 null
+      await prefs.saveConfig(
+        custom.copyWith(coverMaxDimension: null, coverMaxSizeKb: null),
+      );
+      final unlimited = await prefs.loadConfig();
+      expect(unlimited.coverMaxDimension, isNull);
+      expect(unlimited.coverMaxSizeKb, isNull);
+      expect(unlimited.hasCoverConstraints, isFalse);
+    });
   });
 }
 
 class _CoverFakeRepository extends TagRepository {
   final Map<String, AudioTrack> tracks;
   final Map<String, Uint8List> covers;
+  final Map<String, Uint8List> thumbnails;
+  final Map<String, String> lyricsMap;
+  final Uint8List? compressedResult;
 
-  _CoverFakeRepository({required this.tracks, required this.covers});
+  _CoverFakeRepository({
+    required this.tracks,
+    required this.covers,
+    this.thumbnails = const {},
+    this.lyricsMap = const {},
+    this.compressedResult,
+  });
 
   @override
   Future<AudioTrack> readTrack(
@@ -256,6 +356,36 @@ class _CoverFakeRepository extends TagRepository {
     final bytes = covers[filePath];
     if (bytes == null || bytes.isEmpty) return null;
     return (bytes: bytes, mime: tracks[filePath]?.coverMime ?? 'image/jpeg');
+  }
+
+  @override
+  Future<Uint8List?> readTrackCoverThumbnail(
+    String filePath, {
+    int maxDimension = 96,
+  }) async {
+    return thumbnails[filePath] ?? covers[filePath];
+  }
+
+  @override
+  Future<String?> readTrackLyrics(String filePath) async {
+    return lyricsMap[filePath];
+  }
+
+  @override
+  Future<({Uint8List bytes, String mime, int width, int height})>
+  processCoverBytes(
+    Uint8List bytes, {
+    int? maxDimension,
+    int? maxSizeBytes,
+    int? jpegQuality,
+  }) async {
+    final out = compressedResult ?? bytes;
+    return (
+      bytes: out,
+      mime: 'image/jpeg',
+      width: maxDimension ?? 800,
+      height: maxDimension ?? 800,
+    );
   }
 
   @override

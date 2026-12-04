@@ -122,8 +122,14 @@ class WorkbenchController extends ChangeNotifier {
   final bool _ownsNotifications;
   final TrackSearchService searchService;
   final bool Function(String path) _fileExistsCheck;
+
+  /// 编辑器单曲原图封面缓存（小容量：仅保留当前与最近 2 首原图，最高 6 MB）
   final TrackCoverStore coverStore;
   final bool _ownsCoverStore;
+
+  /// 左侧曲目列表 96×96 小缩略图缓存（每张仅 ~4 KB，120 张不足 1 MB，大幅削减列表内存占用）
+  final TrackCoverStore thumbnailStore;
+  final bool _ownsThumbnailStore;
 
   WorkbenchController({
     required this.tagRepository,
@@ -131,6 +137,7 @@ class WorkbenchController extends ChangeNotifier {
     this.preferencesService,
     NotificationService? notificationService,
     TrackCoverStore? coverStore,
+    TrackCoverStore? thumbnailStore,
     this.searchService = const TrackSearchService(),
     bool Function(String path)? fileExistsCheck,
   }) : notifications = notificationService ?? NotificationService(),
@@ -142,8 +149,20 @@ class WorkbenchController extends ChangeNotifier {
              loadCoverBytes: (filePath) async =>
                  (await tagRepository.readTrackCover(filePath))?.bytes,
              onEvictBytes: _evictCoverFromImageCache,
+             maxEntries: 3,
+             maxBytes: 6 * 1024 * 1024,
            ),
-       _ownsCoverStore = coverStore == null {
+       _ownsCoverStore = coverStore == null,
+       thumbnailStore =
+           thumbnailStore ??
+           TrackCoverStore(
+             loadCoverBytes: (filePath) => tagRepository
+                 .readTrackCoverThumbnail(filePath, maxDimension: 96),
+             onEvictBytes: _evictThumbnailFromImageCache,
+             maxEntries: 80,
+             maxBytes: 2 * 1024 * 1024,
+           ),
+       _ownsThumbnailStore = thumbnailStore == null {
     if (preferencesService == null) {
       _prefsLoadedCompleter.complete();
     }
@@ -156,13 +175,23 @@ class WorkbenchController extends ChangeNotifier {
     try {
       cache = PaintingBinding.instance.imageCache;
     } catch (_) {
-      // 纯单元测试未初始化 PaintingBinding 时忽略
+      return;
+    }
+    final provider = MemoryImage(bytes);
+    unawaited(provider.evict(cache: cache));
+    unawaited(ResizeImage(provider, width: 272).evict(cache: cache));
+  }
+
+  static void _evictThumbnailFromImageCache(Uint8List bytes) {
+    final ImageCache cache;
+    try {
+      cache = PaintingBinding.instance.imageCache;
+    } catch (_) {
       return;
     }
     final provider = MemoryImage(bytes);
     unawaited(provider.evict(cache: cache));
     unawaited(ResizeImage(provider, width: 88).evict(cache: cache));
-    unawaited(ResizeImage(provider, width: 272).evict(cache: cache));
   }
 
   final List<AudioTrack> _tracks = [];
@@ -180,6 +209,7 @@ class WorkbenchController extends ChangeNotifier {
   bool _isBatchSaving = false;
   bool _cancelRequested = false;
   final Set<String> _busyPaths = <String>{};
+  final Set<String> _loadingLyricsPaths = <String>{};
 
   String _statusMessage = '请选择或拖入音频文件 / 音乐文件夹开始扫描';
   BatchProgress? _batchProgress;
@@ -296,6 +326,9 @@ class WorkbenchController extends ChangeNotifier {
     busyPathsNotifier.dispose();
     if (_ownsCoverStore) {
       coverStore.dispose();
+    }
+    if (_ownsThumbnailStore) {
+      thumbnailStore.dispose();
     }
     if (_ownsNotifications) {
       notifications.dispose();
@@ -497,6 +530,105 @@ class WorkbenchController extends ChangeNotifier {
       ..clear()
       ..add(index);
     notifyListeners();
+    unawaited(ensureTrackLyricsLoaded(index));
+  }
+
+  /// 按需加载单首曲目的完整歌词文本（扫描阶段仅探测 hasSavedLyrics，选中编辑时才真正读盘）
+  Future<void> ensureTrackLyricsLoaded(int index) async {
+    if (index < 0 || index >= _tracks.length) return;
+    final initial = _tracks[index];
+    if (initial.lyricsLoaded) return;
+
+    final filePath = initial.filePath;
+    if (!initial.hasSavedLyrics) {
+      final snap = initial.savedSnapshot;
+      final updatedSnap = snap != null
+          ? AudioTrackSnapshot(
+              title: snap.title,
+              artist: snap.artist,
+              album: snap.album,
+              albumArtist: snap.albumArtist,
+              year: snap.year,
+              trackNumber: snap.trackNumber,
+              trackTotal: snap.trackTotal,
+              discNumber: snap.discNumber,
+              discTotal: snap.discTotal,
+              genre: snap.genre,
+              composer: snap.composer,
+              comment: snap.comment,
+              hasLyrics: false,
+              lyricsLoaded: true,
+              lyrics: null,
+              hasCover: snap.hasCover,
+              coverByteLength: snap.coverByteLength,
+              coverMime: snap.coverMime,
+            )
+          : null;
+      _setTrack(
+        index,
+        initial.copyWith(
+          lyricsLoaded: true,
+          lyrics: null,
+          savedSnapshot: updatedSnap,
+        ),
+        notifyWorkbench: false,
+      );
+      return;
+    }
+
+    if (!_loadingLyricsPaths.add(filePath)) return;
+    try {
+      final loaded = await tagRepository.readTrackLyrics(filePath);
+      final currentIdx = _indexOfPath(filePath);
+      if (currentIdx < 0) return;
+      final latest = _tracks[currentIdx];
+      // 若等待期间用户已拉取或修改过歌词，则仅补齐快照而不覆盖草稿
+      if (latest.lyricsLoaded) return;
+
+      final snap = latest.savedSnapshot;
+      final updatedSnap = snap != null
+          ? AudioTrackSnapshot(
+              title: snap.title,
+              artist: snap.artist,
+              album: snap.album,
+              albumArtist: snap.albumArtist,
+              year: snap.year,
+              trackNumber: snap.trackNumber,
+              trackTotal: snap.trackTotal,
+              discNumber: snap.discNumber,
+              discTotal: snap.discTotal,
+              genre: snap.genre,
+              composer: snap.composer,
+              comment: snap.comment,
+              hasLyrics: loaded != null,
+              lyricsLoaded: true,
+              lyrics: loaded,
+              hasCover: snap.hasCover,
+              coverByteLength: snap.coverByteLength,
+              coverMime: snap.coverMime,
+            )
+          : null;
+
+      final next = latest.copyWith(
+        hasSavedLyrics: loaded != null,
+        lyricsLoaded: true,
+        lyrics: loaded,
+        savedSnapshot: updatedSnap,
+        syncRevision: latest.syncRevision + 1,
+      );
+      _setTrack(currentIdx, next, notifyWorkbench: false);
+    } catch (_) {
+      final currentIdx = _indexOfPath(filePath);
+      if (currentIdx >= 0 && !_tracks[currentIdx].lyricsLoaded) {
+        _setTrack(
+          currentIdx,
+          _tracks[currentIdx].copyWith(lyricsLoaded: true),
+          notifyWorkbench: false,
+        );
+      }
+    } finally {
+      _loadingLyricsPaths.remove(filePath);
+    }
   }
 
   /// Ctrl+Click 或多选模式下点击勾选框：切换单个曲目的选中状态
@@ -640,6 +772,8 @@ class WorkbenchController extends ChangeNotifier {
       _trackNotifiers.removeAt(idx);
       _tracks.removeAt(idx);
       coverStore.removeTrack(removedPath);
+      thumbnailStore.removeTrack(removedPath);
+      _loadingLyricsPaths.remove(removedPath);
     }
 
     // 重建选中索引映射
@@ -675,6 +809,9 @@ class WorkbenchController extends ChangeNotifier {
     _emitStatus(msg);
     _emitToast(msg);
     notifyListeners();
+    if (_selectedIndex != null) {
+      unawaited(ensureTrackLyricsLoaded(_selectedIndex!));
+    }
     unawaited(_persistTrackPaths());
     return removedCount;
   }
@@ -723,6 +860,137 @@ class WorkbenchController extends ChangeNotifier {
     unawaited(_persistConfig());
   }
 
+  void updateCoverMaxDimension(int? maxDimension) {
+    final normalized = (maxDimension != null && maxDimension > 0)
+        ? maxDimension.clamp(128, 4096)
+        : null;
+    if (_config.coverMaxDimension == normalized) return;
+    _config = _config.copyWith(coverMaxDimension: normalized);
+    configNotifier.value = _config;
+    notifyListeners();
+    unawaited(_persistConfig());
+  }
+
+  void updateCoverMaxSizeKb(int? maxSizeKb) {
+    final normalized = (maxSizeKb != null && maxSizeKb > 0)
+        ? maxSizeKb.clamp(32, 20480)
+        : null;
+    if (_config.coverMaxSizeKb == normalized) return;
+    _config = _config.copyWith(coverMaxSizeKb: normalized);
+    configNotifier.value = _config;
+    notifyListeners();
+    unawaited(_persistConfig());
+  }
+
+  void updateShowListCoverThumbnails(bool value) {
+    if (_config.showListCoverThumbnails == value) return;
+    _config = _config.copyWith(showListCoverThumbnails: value);
+    configNotifier.value = _config;
+    if (!value) {
+      thumbnailStore.clear();
+    }
+    notifyListeners();
+    unawaited(_persistConfig());
+  }
+
+  /// 按当前设置的封面最大分辨率与体积上限处理图片字节
+  Future<({Uint8List bytes, String mime, int width, int height})>
+  processCoverWithConfig(Uint8List bytes, String? fallbackMime) async {
+    final fallback = fallbackMime ?? 'image/jpeg';
+    if (!_config.hasCoverConstraints || bytes.isEmpty) {
+      return (bytes: bytes, mime: fallback, width: 0, height: 0);
+    }
+    try {
+      return await tagRepository.processCoverBytes(
+        bytes,
+        maxDimension: _config.coverMaxDimension,
+        maxSizeBytes: _config.coverMaxSizeBytes,
+      );
+    } catch (_) {
+      return (bytes: bytes, mime: fallback, width: 0, height: 0);
+    }
+  }
+
+  /// 本地选图/拖入图片时先按设置缩放压缩，再写入曲目封面草稿
+  Future<void> applyLocalCoverDraft(
+    int index,
+    Uint8List rawBytes,
+    String rawMime,
+  ) async {
+    if (index < 0 || index >= _tracks.length) return;
+    final beforeBytes = rawBytes.length;
+    final processed = await processCoverWithConfig(rawBytes, rawMime);
+    if (index >= _tracks.length) return;
+    updateTrackCoverDraft(index, processed.bytes, processed.mime);
+    if (processed.bytes.length < beforeBytes) {
+      final beforeKb = (beforeBytes / 1024).toStringAsFixed(0);
+      final afterKb = (processed.bytes.length / 1024).toStringAsFixed(0);
+      final dimTip = processed.width > 0 && processed.height > 0
+          ? ' (${processed.width}×${processed.height})'
+          : '';
+      final msg = '已按设置压缩封面：$beforeKb KB → $afterKb KB$dimTip';
+      _emitStatus(msg);
+      _emitToast(msg);
+    }
+  }
+
+  /// 一键按当前封面设置压缩指定曲目的现有封面并写入草稿
+  Future<void> compressTrackCover(int index) async {
+    if (isGlobalBusy || index < 0 || index >= _tracks.length) return;
+    final track = _tracks[index];
+    final filePath = track.filePath;
+    if (isTrackBusy(filePath)) return;
+
+    if (!_config.hasCoverConstraints) {
+      _emitToast('当前封面分辨率与体积均设为「不限制」，请先在右上角设置中指定上限');
+      return;
+    }
+
+    _markPathBusy(filePath, true);
+    try {
+      Uint8List? sourceBytes = track.coverDirty
+          ? track.draftCoverBytes
+          : coverStore.coverOf(filePath);
+      String? sourceMime = track.coverMime;
+      if (sourceBytes == null || sourceBytes.isEmpty) {
+        final disk = await tagRepository.readTrackCover(filePath);
+        sourceBytes = disk?.bytes;
+        sourceMime = disk?.mime ?? sourceMime;
+      }
+      if (sourceBytes == null || sourceBytes.isEmpty) {
+        _emitToast('当前曲目没有可压缩的封面图', isError: true);
+        return;
+      }
+
+      final beforeLen = sourceBytes.length;
+      final processed = await processCoverWithConfig(sourceBytes, sourceMime);
+      final currentIdx = _indexOfPath(filePath);
+      if (currentIdx < 0) return;
+
+      if (identical(processed.bytes, sourceBytes) ||
+          (processed.bytes.length >= beforeLen &&
+              processed.mime == sourceMime)) {
+        _emitToast('当前封面已符合分辨率与体积限制，无需压缩');
+        return;
+      }
+
+      updateTrackCoverDraft(currentIdx, processed.bytes, processed.mime);
+      final beforeKb = (beforeLen / 1024).toStringAsFixed(0);
+      final afterKb = (processed.bytes.length / 1024).toStringAsFixed(0);
+      final dimTip = processed.width > 0 && processed.height > 0
+          ? ' · ${processed.width}×${processed.height}'
+          : '';
+      final msg = '封面已压缩：$beforeKb KB → $afterKb KB$dimTip（点击「保存标签」写盘）';
+      _emitStatus(msg);
+      _emitToast(msg);
+    } catch (e) {
+      _emitToast('压缩封面失败：$e', isError: true);
+    } finally {
+      _markPathBusy(filePath, false);
+      notifyListeners();
+    }
+  }
+
   void updateAutoCheckUpdates(bool value) {
     if (_autoCheckUpdates == value) return;
     _autoCheckUpdates = value;
@@ -739,6 +1007,8 @@ class WorkbenchController extends ChangeNotifier {
     _trackNotifiers.clear();
     _tracks.clear();
     coverStore.clear();
+    thumbnailStore.clear();
+    _loadingLyricsPaths.clear();
     _selectedIndices.clear();
     _selectedIndex = null;
     _selectionAnchor = null;
@@ -866,6 +1136,10 @@ class WorkbenchController extends ChangeNotifier {
   Future<void> _loadPaths(List<String> paths) async {
     final existingPaths = _tracks.map((t) => t.filePath).toSet();
     final newPaths = paths.where((p) => !existingPaths.contains(p)).toList();
+    final uiClock = Stopwatch()..start();
+    var pendingNotify = false;
+    var triggeredInitialLyrics = false;
+
     for (var i = 0; i < newPaths.length; i++) {
       final path = newPaths[i];
       if (existingPaths.contains(path)) continue;
@@ -879,7 +1153,7 @@ class WorkbenchController extends ChangeNotifier {
         ),
       );
       try {
-        final track = await tagRepository.readTrack(path);
+        final track = await tagRepository.readTrack(path, needLyrics: false);
         _appendTrack(track);
         existingPaths.add(path);
       } catch (e) {
@@ -896,8 +1170,24 @@ class WorkbenchController extends ChangeNotifier {
         _selectedIndex = 0;
         _selectionAnchor = 0;
         _selectedIndices.add(0);
+        triggeredInitialLyrics = true;
       }
+
+      // 节流刷新整页 UI，避免批量扫描数百首歌时每读 1 首就重建整棵树造成内存毛刺
+      if (i == 0 || uiClock.elapsedMilliseconds >= 60) {
+        notifyListeners();
+        uiClock.reset();
+        pendingNotify = false;
+      } else {
+        pendingNotify = true;
+      }
+    }
+
+    if (pendingNotify) {
       notifyListeners();
+    }
+    if (triggeredInitialLyrics && _selectedIndex != null) {
+      unawaited(ensureTrackLyricsLoaded(_selectedIndex!));
     }
   }
 
@@ -953,6 +1243,9 @@ class WorkbenchController extends ChangeNotifier {
       composer: clearComposer ? null : (composer ?? current.composer),
       comment: clearComment ? null : (comment ?? current.comment),
       lyrics: clearLyrics ? null : (lyrics ?? current.lyrics),
+      lyricsLoaded: (clearLyrics || lyrics != null)
+          ? true
+          : current.lyricsLoaded,
       hasUnsavedEdits: true,
     );
     if (next.savedSnapshot != null) {
@@ -1081,11 +1374,18 @@ class WorkbenchController extends ChangeNotifier {
         target,
         lyricSaveTarget: _config.lyricSaveTarget,
       );
-      final reloaded = await tagRepository.readTrack(filePath);
+      final reloaded = await tagRepository.readTrack(
+        filePath,
+        needLyrics: target.lyricsLoaded,
+      );
       if (target.coverDirty) {
         coverStore.invalidateCover(
           filePath,
           updatedBytes: target.draftCoverBytes,
+          knownHasCover: reloaded.hasSavedCover,
+        );
+        thumbnailStore.invalidateCover(
+          filePath,
           knownHasCover: reloaded.hasSavedCover,
         );
       }
@@ -1183,11 +1483,18 @@ class WorkbenchController extends ChangeNotifier {
             target,
             lyricSaveTarget: _config.lyricSaveTarget,
           );
-          final reloaded = await tagRepository.readTrack(filePath);
+          final reloaded = await tagRepository.readTrack(
+            filePath,
+            needLyrics: target.lyricsLoaded,
+          );
           if (target.coverDirty) {
             coverStore.invalidateCover(
               filePath,
               updatedBytes: target.draftCoverBytes,
+              knownHasCover: reloaded.hasSavedCover,
+            );
+            thumbnailStore.invalidateCover(
+              filePath,
               knownHasCover: reloaded.hasSavedCover,
             );
           }
@@ -1243,8 +1550,15 @@ class WorkbenchController extends ChangeNotifier {
 
     _markPathBusy(filePath, true);
     try {
-      final reloaded = await tagRepository.readTrack(filePath);
+      final reloaded = await tagRepository.readTrack(
+        filePath,
+        needLyrics: current.lyricsLoaded,
+      );
       coverStore.invalidateCover(
+        filePath,
+        knownHasCover: reloaded.hasSavedCover,
+      );
+      thumbnailStore.invalidateCover(
         filePath,
         knownHasCover: reloaded.hasSavedCover,
       );
@@ -1384,6 +1698,8 @@ class WorkbenchController extends ChangeNotifier {
           currentIdx,
           latest.copyWith(
             lyrics: res.lyrics!.formattedLyrics,
+            hasSavedLyrics: true,
+            lyricsLoaded: true,
             hasUnsavedEdits: true,
             syncRevision: latest.syncRevision + 1,
             status: TrackProcessStatus.idle,
@@ -1790,6 +2106,10 @@ class WorkbenchController extends ChangeNotifier {
       coverStore.invalidateCover(
         track.filePath,
         updatedBytes: patch.coverBytes ?? track.draftCoverBytes,
+        knownHasCover: written.hasSavedCover,
+      );
+      thumbnailStore.invalidateCover(
+        track.filePath,
         knownHasCover: written.hasSavedCover,
       );
     }

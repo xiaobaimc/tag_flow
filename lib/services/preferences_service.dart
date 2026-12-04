@@ -32,6 +32,10 @@ class PreferencesService {
   static const _keyIncludeRomaji = 'tag_flow.include_romaji';
   static const _keyFilterLyricMetadata = 'tag_flow.filter_lyric_metadata';
   static const _keyOverwriteExisting = 'tag_flow.overwrite_existing';
+  static const _keyCoverMaxDimension = 'tag_flow.cover_max_dimension';
+  static const _keyCoverMaxSizeKb = 'tag_flow.cover_max_size_kb';
+  static const _keyShowListCoverThumbnails =
+      'tag_flow.show_list_cover_thumbnails';
   static const _keyTrackPaths = 'tag_flow.track_paths';
   static const _keyThemeMode = 'tag_flow.theme_mode';
   static const _keyThemeSeedColor = 'tag_flow.theme_seed_color';
@@ -53,6 +57,15 @@ class PreferencesService {
       orElse: () => LyricSaveTarget.embeddedOnly,
     );
 
+    final rawDim = prefs.getInt(_keyCoverMaxDimension);
+    final int? coverMaxDimension = rawDim == null
+        ? 800
+        : (rawDim <= 0 ? null : rawDim);
+    final rawSizeKb = prefs.getInt(_keyCoverMaxSizeKb);
+    final int? coverMaxSizeKb = rawSizeKb == null
+        ? 500
+        : (rawSizeKb <= 0 ? null : rawSizeKb);
+
     return AutoTagConfig(
       lyricFormat: lyricFormat,
       lyricSaveTarget: lyricSaveTarget,
@@ -60,6 +73,10 @@ class PreferencesService {
       includeRomaji: prefs.getBool(_keyIncludeRomaji) ?? true,
       filterLyricMetadata: prefs.getBool(_keyFilterLyricMetadata) ?? true,
       overwriteExisting: prefs.getBool(_keyOverwriteExisting) ?? false,
+      coverMaxDimension: coverMaxDimension,
+      coverMaxSizeKb: coverMaxSizeKb,
+      showListCoverThumbnails:
+          prefs.getBool(_keyShowListCoverThumbnails) ?? true,
     );
   }
 
@@ -73,6 +90,12 @@ class PreferencesService {
       prefs.setBool(_keyIncludeRomaji, config.includeRomaji),
       prefs.setBool(_keyFilterLyricMetadata, config.filterLyricMetadata),
       prefs.setBool(_keyOverwriteExisting, config.overwriteExisting),
+      prefs.setInt(_keyCoverMaxDimension, config.coverMaxDimension ?? 0),
+      prefs.setInt(_keyCoverMaxSizeKb, config.coverMaxSizeKb ?? 0),
+      prefs.setBool(
+        _keyShowListCoverThumbnails,
+        config.showListCoverThumbnails,
+      ),
     ]);
   }
 

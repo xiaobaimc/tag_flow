@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../controllers/theme_controller.dart';
 import '../../controllers/workbench_controller.dart';
 import '../../lyrics/lyric_serializer.dart';
+import '../../services/auto_tag_pipeline.dart';
 import '../../services/tag_repository.dart';
 import '../../services/update_check_service.dart';
 import '../../services/update_checker.dart';
@@ -187,6 +189,35 @@ class SettingsDrawer extends StatelessWidget {
                             onChanged: disabled
                                 ? null
                                 : controller.updateFilterLyricMetadata,
+                          ),
+                          const SizedBox(height: 16),
+                          const Divider(),
+                          const SizedBox(height: 16),
+                          _buildCoverCompressionSection(
+                            context,
+                            config: config,
+                            disabled: disabled,
+                          ),
+                          const SizedBox(height: 16),
+                          const Divider(),
+                          const SizedBox(height: 16),
+                          Text(
+                            '显示与内存',
+                            style: textTheme.titleSmall?.copyWith(
+                              color: scheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('列表显示封面缩略图'),
+                            subtitle: const Text(
+                              '左侧列表默认使用低内存缩略图；关闭后仅在选中曲目时加载封面',
+                            ),
+                            value: config.showListCoverThumbnails,
+                            onChanged: disabled
+                                ? null
+                                : controller.updateShowListCoverThumbnails,
                           ),
                           const SizedBox(height: 16),
                           const Divider(),
@@ -471,6 +502,239 @@ class SettingsDrawer extends StatelessWidget {
         );
       },
     );
+  }
+
+  static const List<int> _dimensionPresets = [0, 500, 800, 1000, 1200];
+  static const List<int> _sizeKbPresets = [0, 200, 500, 1024];
+  static const int _customSentinel = -1;
+
+  Widget _buildCoverCompressionSection(
+    BuildContext context, {
+    required AutoTagConfig config,
+    required bool disabled,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    final currentDim = config.coverMaxDimension ?? 0;
+    final isCustomDim = !_dimensionPresets.contains(currentDim);
+    final dimDropdownValue = isCustomDim ? _customSentinel : currentDim;
+
+    final currentSizeKb = config.coverMaxSizeKb ?? 0;
+    final isCustomSize = !_sizeKbPresets.contains(currentSizeKb);
+    final sizeDropdownValue = isCustomSize ? _customSentinel : currentSizeKb;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '专辑封面压缩',
+          style: textTheme.titleSmall?.copyWith(color: scheme.primary),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: Text('最大分辨率', style: textTheme.bodyMedium),
+            ),
+            if (isCustomDim)
+              TextButton(
+                onPressed: disabled
+                    ? null
+                    : () => _promptCustomCoverNumber(
+                        context,
+                        title: '自定义封面最大分辨率',
+                        label: '最大边长（像素，128~4096）',
+                        unit: 'px',
+                        min: 128,
+                        max: 4096,
+                        initialValue: currentDim,
+                        onConfirm: controller.updateCoverMaxDimension,
+                      ),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                ),
+                child: const Text('修改'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        DropdownButtonFormField<int>(
+          key: ValueKey('cover_dim_$currentDim'),
+          initialValue: dimDropdownValue,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+          onChanged: disabled
+              ? null
+              : (value) async {
+                  if (value == null) return;
+                  if (value == _customSentinel) {
+                    await _promptCustomCoverNumber(
+                      context,
+                      title: '自定义封面最大分辨率',
+                      label: '最大边长（像素，128~4096）',
+                      unit: 'px',
+                      min: 128,
+                      max: 4096,
+                      initialValue: currentDim > 0 ? currentDim : 800,
+                      onConfirm: controller.updateCoverMaxDimension,
+                    );
+                  } else {
+                    controller.updateCoverMaxDimension(
+                      value == 0 ? null : value,
+                    );
+                  }
+                },
+          items: [
+            const DropdownMenuItem(value: 0, child: Text('不限制（保持原图分辨率）')),
+            const DropdownMenuItem(value: 500, child: Text('500 × 500 px')),
+            const DropdownMenuItem(
+              value: 800,
+              child: Text('800 × 800 px（推荐）'),
+            ),
+            const DropdownMenuItem(value: 1000, child: Text('1000 × 1000 px')),
+            const DropdownMenuItem(value: 1200, child: Text('1200 × 1200 px')),
+            DropdownMenuItem(
+              value: _customSentinel,
+              child: Text(
+                isCustomDim
+                    ? '自定义（$currentDim × $currentDim px）'
+                    : '自定义分辨率...',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: Text('最大文件大小', style: textTheme.bodyMedium),
+            ),
+            if (isCustomSize)
+              TextButton(
+                onPressed: disabled
+                    ? null
+                    : () => _promptCustomCoverNumber(
+                        context,
+                        title: '自定义封面最大体积',
+                        label: '最大文件体积（KB，32~20480）',
+                        unit: 'KB',
+                        min: 32,
+                        max: 20480,
+                        initialValue: currentSizeKb,
+                        onConfirm: controller.updateCoverMaxSizeKb,
+                      ),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                ),
+                child: const Text('修改'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        DropdownButtonFormField<int>(
+          key: ValueKey('cover_size_$currentSizeKb'),
+          initialValue: sizeDropdownValue,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+          onChanged: disabled
+              ? null
+              : (value) async {
+                  if (value == null) return;
+                  if (value == _customSentinel) {
+                    await _promptCustomCoverNumber(
+                      context,
+                      title: '自定义封面最大体积',
+                      label: '最大文件体积（KB，32~20480）',
+                      unit: 'KB',
+                      min: 32,
+                      max: 20480,
+                      initialValue: currentSizeKb > 0 ? currentSizeKb : 500,
+                      onConfirm: controller.updateCoverMaxSizeKb,
+                    );
+                  } else {
+                    controller.updateCoverMaxSizeKb(value == 0 ? null : value);
+                  }
+                },
+          items: [
+            const DropdownMenuItem(value: 0, child: Text('不限制体积')),
+            const DropdownMenuItem(value: 200, child: Text('200 KB')),
+            const DropdownMenuItem(value: 500, child: Text('500 KB（推荐）')),
+            const DropdownMenuItem(value: 1024, child: Text('1 MB (1024 KB)')),
+            DropdownMenuItem(
+              value: _customSentinel,
+              child: Text(
+                isCustomSize ? '自定义（$currentSizeKb KB）' : '自定义大小...',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '超出限制时自动等比缩小并按需转为 JPEG 压缩，作用于联网获取、本地选图、拖入及一键压缩',
+          style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _promptCustomCoverNumber(
+    BuildContext context, {
+    required String title,
+    required String label,
+    required String unit,
+    required int min,
+    required int max,
+    required int initialValue,
+    required void Function(int? value) onConfirm,
+  }) async {
+    final textCtrl = TextEditingController(text: initialValue.toString());
+    final confirmed = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: textCtrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(labelText: label, suffixText: unit),
+          onSubmitted: (_) {
+            final parsed = int.tryParse(textCtrl.text.trim());
+            if (parsed != null && parsed >= min && parsed <= max) {
+              Navigator.of(ctx).pop(parsed);
+            }
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final parsed = int.tryParse(textCtrl.text.trim());
+              if (parsed != null && parsed >= min && parsed <= max) {
+                Navigator.of(ctx).pop(parsed);
+              }
+            },
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+    textCtrl.dispose();
+    if (confirmed != null) {
+      onConfirm(confirmed);
+    }
   }
 
   static String _formatDescription(EmbeddedLyricFormat format) {
