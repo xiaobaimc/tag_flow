@@ -380,14 +380,14 @@ class WorkbenchController extends ChangeNotifier {
       }
 
       _isScanning = true;
-      _emitStatus('正在恢复上次的 ${validPaths.length} 首曲目...');
+      _emitStatus('正在恢复上次的 ${validPaths.length} 首歌曲...');
       notifyListeners();
 
       try {
         await _loadPaths(validPaths);
         final msg = missingCount > 0
-            ? '已恢复 ${_tracks.length} 首曲目（已忽略 $missingCount 个失效路径）'
-            : '已恢复上次列表，共 ${_tracks.length} 首曲目';
+            ? '已恢复 ${_tracks.length} 首歌曲 (已忽略 $missingCount 个失效路径)'
+            : '已恢复上次列表，共 ${_tracks.length} 首歌曲';
         _emitStatus(msg);
       } finally {
         _isScanning = false;
@@ -753,7 +753,7 @@ class WorkbenchController extends ChangeNotifier {
         .toSet();
     if (toRemove.isEmpty) {
       if (indices.isNotEmpty) {
-        _emitToast('正在处理中的曲目无法移除，请稍候', isError: true);
+        _emitToast('正在处理中的歌曲无法移除，请稍候', isError: true);
       }
       return 0;
     }
@@ -805,7 +805,7 @@ class WorkbenchController extends ChangeNotifier {
     }
 
     final removedCount = toRemove.length;
-    final msg = '已从列表移除 $removedCount 首曲目';
+    final msg = '已从列表移除 $removedCount 首歌曲';
     _emitStatus(msg);
     _emitToast(msg);
     notifyListeners();
@@ -893,6 +893,27 @@ class WorkbenchController extends ChangeNotifier {
     unawaited(_persistConfig());
   }
 
+  /// 更新自定义文件名解析规则与多艺术家 `&` 分隔开关
+  void updateFilenameParsingRules({
+    List<String>? templates,
+    bool? splitArtistByAmpersand,
+  }) {
+    final normalizedTemplates = templates == null
+        ? _config.filenameTemplates
+        : List<String>.unmodifiable(
+            templates.where((t) => t.trim().isNotEmpty).toSet(),
+          );
+    final nextAmpersand =
+        splitArtistByAmpersand ?? _config.splitArtistByAmpersand;
+    _config = _config.copyWith(
+      filenameTemplates: normalizedTemplates,
+      splitArtistByAmpersand: nextAmpersand,
+    );
+    configNotifier.value = _config;
+    notifyListeners();
+    unawaited(_persistConfig());
+  }
+
   /// 按当前设置的封面最大分辨率与体积上限处理图片字节
   Future<({Uint8List bytes, String mime, int width, int height})>
   processCoverWithConfig(Uint8List bytes, String? fallbackMime) async {
@@ -942,7 +963,7 @@ class WorkbenchController extends ChangeNotifier {
     if (isTrackBusy(filePath)) return;
 
     if (!_config.hasCoverConstraints) {
-      _emitToast('当前封面分辨率与体积均设为「不限制」，请先在右上角设置中指定上限');
+      _emitToast('当前封面分辨率与文件大小均设为 "不限制"，请先在右上角 "设置" 中指定上限');
       return;
     }
 
@@ -958,7 +979,7 @@ class WorkbenchController extends ChangeNotifier {
         sourceMime = disk?.mime ?? sourceMime;
       }
       if (sourceBytes == null || sourceBytes.isEmpty) {
-        _emitToast('当前曲目没有可压缩的封面图', isError: true);
+        _emitToast('当前歌曲没有可压缩的封面图片', isError: true);
         return;
       }
 
@@ -970,7 +991,7 @@ class WorkbenchController extends ChangeNotifier {
       if (identical(processed.bytes, sourceBytes) ||
           (processed.bytes.length >= beforeLen &&
               processed.mime == sourceMime)) {
-        _emitToast('当前封面已符合分辨率与体积限制，无需压缩');
+        _emitToast('当前封面已符合分辨率与文件大小限制，无需压缩');
         return;
       }
 
@@ -980,7 +1001,7 @@ class WorkbenchController extends ChangeNotifier {
       final dimTip = processed.width > 0 && processed.height > 0
           ? ' · ${processed.width}×${processed.height}'
           : '';
-      final msg = '封面已压缩：$beforeKb KB → $afterKb KB$dimTip（点击「保存标签」写盘）';
+      final msg = '封面已压缩：$beforeKb KB → $afterKb KB$dimTip (点击 "保存标签" 写入文件)';
       _emitStatus(msg);
       _emitToast(msg);
     } catch (e) {
@@ -1015,7 +1036,7 @@ class WorkbenchController extends ChangeNotifier {
     _explicitSelectionMode = false;
     _searchQuery = '';
     _emitStatus('已清空列表');
-    _emitToast('已清空曲目列表');
+    _emitToast('已清空歌曲列表');
     notifyListeners();
     unawaited(_persistTrackPaths());
   }
@@ -1035,10 +1056,10 @@ class WorkbenchController extends ChangeNotifier {
       await _loadPaths(paths);
       final added = _tracks.length - before;
       final msg =
-          '扫描完成，新增 $added 首，共 ${_tracks.length} 首曲目（$incompleteCount 首有缺失标签）';
+          '扫描完成，新增 $added 首，共 ${_tracks.length} 首歌曲 ($incompleteCount 首缺失标签)';
       _emitStatus(msg);
       if (added > 0) {
-        _emitToast('已导入 $added 首音频曲目');
+        _emitToast('已导入 $added 首歌曲');
         unawaited(_persistTrackPaths());
       } else {
         _emitToast('目录中未发现新的受支持音频文件');
@@ -1072,9 +1093,9 @@ class WorkbenchController extends ChangeNotifier {
       final before = _tracks.length;
       await _loadPaths(supported);
       final added = _tracks.length - before;
-      _emitStatus('读取完成，共 ${_tracks.length} 首曲目（$incompleteCount 首有缺失标签）');
+      _emitStatus('读取完成，共 ${_tracks.length} 首歌曲 ($incompleteCount 首缺失标签)');
       if (added > 0) {
-        _emitToast('已导入 $added 首音频曲目');
+        _emitToast('已导入 $added 首歌曲');
         unawaited(_persistTrackPaths());
       } else {
         _emitToast('所选音频已在列表中');
@@ -1116,9 +1137,9 @@ class WorkbenchController extends ChangeNotifier {
       final before = _tracks.length;
       await _loadPaths(collected);
       final added = _tracks.length - before;
-      _emitStatus('导入完成，新增 $added 首，共 ${_tracks.length} 首曲目');
+      _emitStatus('导入完成，新增 $added 首，共 ${_tracks.length} 首歌曲');
       if (added > 0) {
-        _emitToast('已通过拖放导入 $added 首音频曲目');
+        _emitToast('已导入 $added 首歌曲');
         unawaited(_persistTrackPaths());
       } else {
         _emitToast('拖入的音频均已在列表中');
@@ -1293,7 +1314,7 @@ class WorkbenchController extends ChangeNotifier {
     if (isTrackBusy(current.filePath) || isGlobalBusy) return;
     final updated = current.revertField(field);
     _setTrack(index, updated);
-    _emitStatus('已还原「${field.label}」为原始值');
+    _emitStatus('已还原 "${field.label}" 为原始值');
   }
 
   /// 多选批量应用公共字段到草稿
@@ -1348,8 +1369,8 @@ class WorkbenchController extends ChangeNotifier {
       updatedCount++;
     }
     if (updatedCount > 0) {
-      _emitStatus('已将批量修改应用到 $updatedCount 首曲目草稿，点击「保存全部」写盘');
-      _emitToast('已更新 $updatedCount 首曲目草稿（尚未写盘）');
+      _emitStatus('已将批量修改应用到 $updatedCount 首歌曲草稿，点击 "保存全部" 写入文件');
+      _emitToast('已更新 $updatedCount 首歌曲草稿 (尚未写入文件)');
       notifyListeners();
     }
     return updatedCount;
@@ -1424,7 +1445,7 @@ class WorkbenchController extends ChangeNotifier {
       }
       _emitStatus('保存标签失败：$e');
       if (showToast) {
-        _emitToast('保存失败（${target.fileName}）：$e', isError: true);
+        _emitToast('保存失败 (${target.fileName})：$e', isError: true);
       }
       return false;
     } finally {
@@ -1447,7 +1468,7 @@ class WorkbenchController extends ChangeNotifier {
 
     _isBatchSaving = true;
     _emitStatus(
-      '正在批量保存 ${indices.length} 首曲目...',
+      '正在批量保存 ${indices.length} 首歌曲...',
       progress: BatchProgress(completed: 0, total: indices.length),
     );
     notifyListeners();
@@ -1530,7 +1551,7 @@ class WorkbenchController extends ChangeNotifier {
       }
 
       final msg = failCount == 0
-          ? '批量保存完成：共写入 $successCount 首曲目'
+          ? '批量保存完成：共写入 $successCount 首歌曲'
           : '批量保存完成：成功 $successCount 首，失败 $failCount 首';
       _emitStatus(msg);
       _emitToast(msg, isError: failCount > 0);
@@ -1571,7 +1592,7 @@ class WorkbenchController extends ChangeNotifier {
               .captureSavedSnapshot(),
         );
       }
-      _emitStatus('已还原为磁盘上的原始标签：${reloaded.fileName}');
+      _emitStatus('已还原原始标签：${reloaded.fileName}');
       _emitToast('已还原：${reloaded.title ?? reloaded.fileName}');
     } catch (e) {
       _emitStatus('重新读取标签失败：$e');
@@ -1596,7 +1617,7 @@ class WorkbenchController extends ChangeNotifier {
       index,
       track.copyWith(status: TrackProcessStatus.searching, errorMessage: null),
     );
-    _emitStatus('正在从三大平台获取封面图：${track.title ?? track.fileName}');
+    _emitStatus('正在从网络获取封面：${track.title ?? track.fileName}');
 
     try {
       final res = await pipeline.fetchOnlineCoverOnly(track, config: _config);
@@ -1612,11 +1633,11 @@ class WorkbenchController extends ChangeNotifier {
             candidates: res.candidates.isNotEmpty
                 ? res.candidates
                 : latest.candidates,
-            errorMessage: '未能从三大平台获取到封面图，请检查标题和艺术家或尝试搜索候选',
+            errorMessage: '未获取到封面图片，请检查标题和艺术家或尝试搜索候选',
           ),
         );
-        _emitStatus('未获取到封面图：${latest.fileName}');
-        _emitToast('未获取到封面图：${latest.title ?? latest.fileName}', isError: true);
+        _emitStatus('未获取到封面图片：${latest.fileName}');
+        _emitToast('未获取到封面图片：${latest.title ?? latest.fileName}', isError: true);
       } else {
         _setTrack(
           currentIdx,
@@ -1636,8 +1657,8 @@ class WorkbenchController extends ChangeNotifier {
         );
         final kb = (res.cover!.bytes.length / 1024).toStringAsFixed(0);
         final platform = res.source?.platform.displayName ?? '';
-        _emitStatus('已获取封面预览 [$platform]（$kb KB），点击「保存标签」写入文件');
-        _emitToast('已获取封面预览 [$platform]（$kb KB）');
+        _emitStatus('已获取封面预览 [$platform] ($kb KB)，点击 "保存标签" 写入文件');
+        _emitToast('已获取封面预览 [$platform] ($kb KB)');
       }
     } catch (e) {
       final currentIdx = _indexOfPath(filePath);
@@ -1671,7 +1692,7 @@ class WorkbenchController extends ChangeNotifier {
       track.copyWith(status: TrackProcessStatus.searching, errorMessage: null),
     );
     _emitStatus(
-      '正在从三大平台获取歌词（${_config.lyricFormat.displayName}）：${track.title ?? track.fileName}',
+      '正在从网络获取歌词 (${_config.lyricFormat.displayName})：${track.title ?? track.fileName}',
     );
 
     try {
@@ -1688,7 +1709,7 @@ class WorkbenchController extends ChangeNotifier {
             candidates: res.candidates.isNotEmpty
                 ? res.candidates
                 : latest.candidates,
-            errorMessage: '未能从三大平台获取到歌词（可能为纯音乐，或可调整标题/艺术家后重试）',
+            errorMessage: '未获取到歌词 (可能为纯音乐，或可调整标题 / 艺术家后重试)',
           ),
         );
         _emitStatus('未获取到歌词：${latest.fileName}');
@@ -1712,7 +1733,7 @@ class WorkbenchController extends ChangeNotifier {
         );
         final platform = res.source?.platform.displayName ?? '';
         _emitStatus(
-          '已获取歌词预览 [$platform · ${_config.lyricFormat.displayName}]，确认后点击「保存标签」写入文件',
+          '已获取歌词预览 [$platform · ${_config.lyricFormat.displayName}]，确认后点击 "保存标签" 写入文件',
         );
         _emitToast('已获取歌词预览 [$platform]');
       }
@@ -1750,7 +1771,7 @@ class WorkbenchController extends ChangeNotifier {
       index,
       track.copyWith(status: TrackProcessStatus.searching, errorMessage: null),
     );
-    _emitStatus('正在并行搜索三平台：${track.title ?? track.fileName}');
+    _emitStatus('正在搜索三平台：${track.title ?? track.fileName}');
 
     try {
       final result = await pipeline.searchAllPlatforms(track, config: _config);
@@ -1765,8 +1786,9 @@ class WorkbenchController extends ChangeNotifier {
           currentIdx,
           latest.copyWith(
             status: TrackProcessStatus.noMatch,
+            matchedCandidate: null,
             candidates: const [],
-            errorMessage: '三大平台均未找到匹配结果，可在右侧填写标题和艺术家后再匹配',
+            errorMessage: '未找到匹配结果，可在右侧填写标题和艺术家后重试',
           ),
         );
         _emitStatus('未找到匹配结果：${latest.fileName}');
@@ -1774,7 +1796,7 @@ class WorkbenchController extends ChangeNotifier {
       } else if (fillDraftOnHighConfidence &&
           best.confidence >= _config.highConfidenceThreshold) {
         _emitStatus(
-          '高置信度命中 [${best.platform.displayName}] ${best.title} (${(best.confidence * 100).round()}%)，正在拉取封面与歌词预览...',
+          '已匹配 [${best.platform.displayName}] ${best.title} (${(best.confidence * 100).round()}%)，正在获取封面与歌词预览...',
         );
 
         final patch = await pipeline.buildPatchForCandidate(
@@ -1798,22 +1820,22 @@ class WorkbenchController extends ChangeNotifier {
         final lyricTip = (patch.lyrics != null && patch.lyrics!.isNotEmpty)
             ? '含歌词'
             : '无新歌词';
-        _emitStatus('已填入编辑器预览（$coverTip / $lyricTip，尚未写盘），确认无误后请点击「保存标签」');
+        _emitStatus('已填入预览 ($coverTip / $lyricTip，尚未写入文件)，确认后点击 "保存标签"');
         _emitToast(
-          '已填入预览 [${best.platform.displayName}]（$coverTip / $lyricTip）',
+          '已填入预览 [${best.platform.displayName}] ($coverTip / $lyricTip)',
         );
       } else {
         _setTrack(
           currentIdx,
           latest.copyWith(
             status: TrackProcessStatus.needsReview,
-            matchedCandidate: best,
+            matchedCandidate: null,
             candidates: ranked,
             errorMessage: null,
           ),
         );
         _emitStatus(
-          '找到 ${ranked.length} 个候选（最高置信度 ${(best.confidence * 100).round()}%），点击「填入预览」查看实际封面与歌词',
+          '找到 ${ranked.length} 个候选 (最高置信度 ${(best.confidence * 100).round()}%)，点击 "填入预览" 查看详情',
         );
       }
     } catch (e) {
@@ -1851,12 +1873,11 @@ class WorkbenchController extends ChangeNotifier {
       index,
       track.copyWith(
         status: TrackProcessStatus.searching,
-        matchedCandidate: candidate,
         errorMessage: null,
       ),
     );
     _emitStatus(
-      '正在拉取 [${candidate.platform.displayName}] 封面与歌词预览：${candidate.title}',
+      '正在获取 [${candidate.platform.displayName}] 封面与歌词预览：${candidate.title}',
     );
 
     try {
@@ -1880,14 +1901,14 @@ class WorkbenchController extends ChangeNotifier {
           candidates: _tracks[currentIdx].candidates,
         ),
       );
-      final coverTip = patch.coverBytes != null ? '已拉取封面' : '未获取到封面';
+      final coverTip = patch.coverBytes != null ? '已获取封面' : '未获取到封面';
       final lyricTip = (patch.lyrics != null && patch.lyrics!.isNotEmpty)
-          ? '已拉取歌词'
+          ? '已获取歌词'
           : '未获取到歌词';
       _emitStatus(
-        '已将 [${candidate.platform.displayName}] ${candidate.title} 填入预览（$coverTip / $lyricTip），确认后点击「保存标签」写盘',
+        '已填入 [${candidate.platform.displayName}] ${candidate.title} 预览 ($coverTip / $lyricTip)，确认后点击 "保存标签"',
       );
-      _emitToast('已填入预览：${candidate.title}（$coverTip / $lyricTip）');
+      _emitToast('已填入预览：${candidate.title} ($coverTip / $lyricTip)');
     } catch (e) {
       final currentIdx = _indexOfPath(filePath);
       if (currentIdx >= 0) {
@@ -1895,12 +1916,12 @@ class WorkbenchController extends ChangeNotifier {
           currentIdx,
           _tracks[currentIdx].copyWith(
             status: TrackProcessStatus.failed,
-            errorMessage: '拉取候选预览失败：$e',
+            errorMessage: '获取候选预览失败：$e',
           ),
         );
       }
-      _emitStatus('拉取候选预览失败：$e');
-      _emitToast('拉取候选预览失败：$e', isError: true);
+      _emitStatus('获取候选预览失败：$e');
+      _emitToast('获取候选预览失败：$e', isError: true);
     } finally {
       _markPathBusy(filePath, false);
       notifyListeners();
@@ -1911,7 +1932,7 @@ class WorkbenchController extends ChangeNotifier {
   void cancelAutoComplete() {
     if (!_isAutoTagging || _cancelRequested) return;
     _cancelRequested = true;
-    _emitStatus('正在停止批量补全（等待当前曲目完成）...', progress: _batchProgress);
+    _emitStatus('正在停止自动补全 (等待当前歌曲完成)...', progress: _batchProgress);
     notifyListeners();
   }
 
@@ -1923,7 +1944,7 @@ class WorkbenchController extends ChangeNotifier {
     _cancelRequested = false;
     final total = _tracks.length;
     _emitStatus(
-      '正在并行检索三大平台并执行自动补全...',
+      '正在检索三平台并执行自动补全...',
       progress: BatchProgress(completed: 0, total: total),
     );
     notifyListeners();
@@ -1949,7 +1970,7 @@ class WorkbenchController extends ChangeNotifier {
           skippedCount++;
           processedCount++;
           _emitStatus(
-            '($processedCount/$total) 已跳过完整曲目：${track.title ?? track.fileName}',
+            '($processedCount/$total) 已跳过完整歌曲：${track.title ?? track.fileName}',
             progress: BatchProgress(
               completed: processedCount,
               total: total,
@@ -2000,8 +2021,9 @@ class WorkbenchController extends ChangeNotifier {
               i,
               _tracks[i].copyWith(
                 status: TrackProcessStatus.noMatch,
+                matchedCandidate: null,
                 candidates: const [],
-                errorMessage: '未匹配到候选结果',
+                errorMessage: '未找到匹配结果',
               ),
             );
             noMatchCount++;
@@ -2010,7 +2032,6 @@ class WorkbenchController extends ChangeNotifier {
               i,
               _tracks[i].copyWith(
                 status: TrackProcessStatus.writing,
-                matchedCandidate: best,
                 candidates: ranked,
               ),
             );
@@ -2028,7 +2049,7 @@ class WorkbenchController extends ChangeNotifier {
               i,
               _tracks[i].copyWith(
                 status: TrackProcessStatus.needsReview,
-                matchedCandidate: best,
+                matchedCandidate: null,
                 candidates: ranked,
                 errorMessage: null,
               ),
@@ -2058,9 +2079,9 @@ class WorkbenchController extends ChangeNotifier {
         );
       }
 
-      final prefix = _cancelRequested ? '批量补全已停止' : '批量补全结束';
+      final prefix = _cancelRequested ? '自动补全已停止' : '自动补全完成';
       final summary =
-          '$prefix：直接写入 $writtenCount 首 · 待挑选 $reviewCount 首 · 未匹配 $noMatchCount 首 · 跳过 $skippedCount 首';
+          '$prefix：写入 $writtenCount 首 · 待挑选 $reviewCount 首 · 未匹配 $noMatchCount 首 · 跳过 $skippedCount 首';
       _emitStatus(summary);
       _emitToast(summary);
     } finally {

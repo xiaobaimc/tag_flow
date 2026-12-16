@@ -330,9 +330,9 @@ class _WorkbenchPageState extends State<WorkbenchPage>
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('确认移除 ${indices.length} 首曲目'),
+        title: Text('确认移除 ${indices.length} 首歌曲'),
         content: Text(
-          '所选曲目中有 $unsaved 首包含未保存的标签修改。移除仅影响工作台列表，不会删除本地音频文件，但未保存的草稿将会丢失',
+          '所选歌曲中有 $unsaved 首包含未保存的修改\n移除仅影响当前列表，不会删除本地文件，但未保存的修改将丢失',
         ),
         actions: [
           TextButton(
@@ -373,8 +373,8 @@ class _WorkbenchPageState extends State<WorkbenchPage>
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('确认清空曲目列表'),
-        content: Text('当前有 $unsaved 首曲目包含未保存的标签修改，清空列表将丢失这些草稿'),
+        title: const Text('确认清空歌曲列表'),
+        content: Text('当前有 $unsaved 首歌曲包含未保存的修改，清空列表将丢失这些修改'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop('cancel'),
@@ -386,7 +386,7 @@ class _WorkbenchPageState extends State<WorkbenchPage>
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop('save_and_clear'),
-            child: const Text('先全部保存再清空'),
+            child: const Text('先保存再清空'),
           ),
         ],
       ),
@@ -411,7 +411,7 @@ class _WorkbenchPageState extends State<WorkbenchPage>
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('确认退出 Tag Flow'),
-          content: Text('当前有 $unsaved 首曲目包含未保存的标签修改，直接退出将丢失这些草稿'),
+          content: Text('当前有 $unsaved 首歌曲包含未保存的修改，直接退出将丢失这些修改'),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop('cancel'),
@@ -423,7 +423,7 @@ class _WorkbenchPageState extends State<WorkbenchPage>
             ),
             FilledButton(
               onPressed: () => Navigator.of(ctx).pop('save_and_exit'),
-              child: const Text('先全部保存再退出'),
+              child: const Text('先保存再退出'),
             ),
           ],
         ),
@@ -623,7 +623,7 @@ class _WorkbenchPageState extends State<WorkbenchPage>
                                         ),
                                         const SizedBox(height: 10),
                                         Text(
-                                          '松开鼠标即可导入音频文件或文件夹',
+                                          '松开即可导入音频文件或文件夹',
                                           style: Theme.of(context)
                                               .textTheme
                                               .titleMedium,
@@ -667,7 +667,7 @@ class _WorkbenchPageState extends State<WorkbenchPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '开始整理曲目标签',
+                '开始整理歌曲标签',
                 style: textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w600,
                   letterSpacing: -0.2,
@@ -730,7 +730,7 @@ class _WorkbenchPageState extends State<WorkbenchPage>
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  '支持递归扫描子目录，导入的曲目列表与设置会自动本地保存',
+                                  '支持递归扫描子目录，导入的列表与设置将自动保存到本地',
                                   style: textTheme.bodySmall?.copyWith(
                                     color: scheme.onSurfaceVariant,
                                     height: 1.45,
@@ -806,7 +806,7 @@ class _WorkbenchPageState extends State<WorkbenchPage>
                         children: [
                           if (config.overwriteExisting)
                             TextSpan(
-                              text: ' · 已开启覆盖已有标签',
+                              text: ' · 已启用覆盖已有标签',
                               style: TextStyle(color: scheme.error),
                             ),
                         ],
@@ -894,7 +894,7 @@ class _WorkbenchPageState extends State<WorkbenchPage>
     if (track == null || idx == null) {
       return Center(
         child: Text(
-          '点击左侧曲目编辑标签或挑选候选',
+          '点击左侧歌曲编辑标签或挑选候选',
           style: Theme.of(context).textTheme.bodyMedium
               ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),

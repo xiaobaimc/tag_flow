@@ -5,10 +5,13 @@ import '../../controllers/theme_controller.dart';
 import '../../controllers/workbench_controller.dart';
 import '../../lyrics/lyric_serializer.dart';
 import '../../services/auto_tag_pipeline.dart';
+import '../../services/filename_parser.dart';
 import '../../services/tag_repository.dart';
 import '../../services/update_check_service.dart';
 import '../../services/update_checker.dart';
 import '../app_fonts.dart';
+import 'filename_pattern_dialog.dart';
+import 'info_icon.dart';
 import 'theme_color_dialog.dart';
 import 'update_dialog.dart';
 
@@ -47,10 +50,10 @@ class SettingsDrawer extends StatelessWidget {
                         children: [
                           Icon(Icons.tune_outlined, color: scheme.primary),
                           const SizedBox(width: 10),
-                          Text('匹配与写入设置', style: textTheme.titleMedium),
+                          Text('设置', style: textTheme.titleMedium),
                           const Spacer(),
                           IconButton(
-                            tooltip: '关闭设置',
+                            tooltip: '关闭',
                             onPressed: () => Navigator.of(context).maybePop(),
                             icon: const Icon(Icons.close),
                           ),
@@ -68,11 +71,21 @@ class SettingsDrawer extends StatelessWidget {
                             const Divider(),
                             const SizedBox(height: 16),
                           ],
-                          Text(
-                            '歌词格式',
-                            style: textTheme.titleSmall?.copyWith(
-                              color: scheme.primary,
-                            ),
+                          Row(
+                            children: [
+                              Text(
+                                '歌词格式',
+                                style: textTheme.titleSmall?.copyWith(
+                                  color: scheme.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const InfoIcon(
+                                '标准行级 LRC：通用行级时间轴，兼容绝大多数播放器\n'
+                                '增强型逐字 LRC：行内嵌逐字时间戳，支持逐字高亮播放器\n'
+                                'awlrc 格式：保留标准 LRC 正文并附带逐字扩展，部分播放器不支持',
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 8),
                           DropdownButtonFormField<EmbeddedLyricFormat>(
@@ -104,19 +117,22 @@ class SettingsDrawer extends StatelessWidget {
                                 )
                                 .toList(),
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _formatDescription(config.lyricFormat),
-                            style: textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          Text(
-                            '歌词写入位置',
-                            style: textTheme.titleSmall?.copyWith(
-                              color: scheme.primary,
-                            ),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              Text(
+                                '歌词写入位置',
+                                style: textTheme.titleSmall?.copyWith(
+                                  color: scheme.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const InfoIcon(
+                                '仅写入内嵌标签：直接写入音频标签，不生成外部文件\n'
+                                '仅写入同名 .lrc 文件：写入同目录同名 .lrc，保留原有内嵌歌词\n'
+                                '同时写入内嵌标签与 .lrc 文件：两处同步写入',
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 8),
                           DropdownButtonFormField<LyricSaveTarget>(
@@ -148,25 +164,23 @@ class SettingsDrawer extends StatelessWidget {
                                 )
                                 .toList(),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 16),
                           Text(
-                            _saveTargetDescription(config.lyricSaveTarget),
-                            style: textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          Text(
-                            '歌词附加选项',
+                            '歌词选项',
                             style: textTheme.titleSmall?.copyWith(
                               color: scheme.primary,
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,
-                            title: const Text('合并翻译歌词'),
-                            subtitle: const Text('外语歌曲自动附带中文翻译行'),
+                            title: const Row(
+                              children: [
+                                Flexible(child: Text('合并翻译歌词')),
+                                SizedBox(width: 4),
+                                InfoIcon('启用后将在外语歌词中附带中文翻译'),
+                              ],
+                            ),
                             value: config.includeTranslation,
                             onChanged: disabled
                                 ? null
@@ -174,8 +188,13 @@ class SettingsDrawer extends StatelessWidget {
                           ),
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,
-                            title: const Text('合并罗马音'),
-                            subtitle: const Text('日/韩语歌曲附带罗马音标注'),
+                            title: const Row(
+                              children: [
+                                Flexible(child: Text('合并罗马音')),
+                                SizedBox(width: 4),
+                                InfoIcon('启用后将在日、韩语歌词中附带罗马音注音'),
+                              ],
+                            ),
                             value: config.includeRomaji,
                             onChanged: disabled
                                 ? null
@@ -183,8 +202,13 @@ class SettingsDrawer extends StatelessWidget {
                           ),
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,
-                            title: const Text('过滤歌词元信息'),
-                            subtitle: const Text('自动剔除词曲、编曲、版权声明等头尾行'),
+                            title: const Row(
+                              children: [
+                                Flexible(child: Text('过滤歌词元信息')),
+                                SizedBox(width: 4),
+                                InfoIcon('自动剔除歌词首尾的词曲制作信息、版权声明及纯音乐提示'),
+                              ],
+                            ),
                             value: config.filterLyricMetadata,
                             onChanged: disabled
                                 ? null
@@ -207,17 +231,28 @@ class SettingsDrawer extends StatelessWidget {
                               color: scheme.primary,
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,
-                            title: const Text('列表显示封面缩略图'),
-                            subtitle: const Text(
-                              '左侧列表默认使用低内存缩略图；关闭后仅在选中曲目时加载封面',
+                            title: const Row(
+                              children: [
+                                Flexible(child: Text('列表显示封面缩略图')),
+                                SizedBox(width: 4),
+                                InfoIcon('左侧列表默认使用低内存缩略图\n关闭后仅在选中歌曲时加载封面'),
+                              ],
                             ),
                             value: config.showListCoverThumbnails,
                             onChanged: disabled
                                 ? null
                                 : controller.updateShowListCoverThumbnails,
+                          ),
+                          const SizedBox(height: 16),
+                          const Divider(),
+                          const SizedBox(height: 16),
+                          _buildFilenameRulesSection(
+                            context,
+                            config: config,
+                            disabled: disabled,
                           ),
                           const SizedBox(height: 16),
                           const Divider(),
@@ -228,11 +263,20 @@ class SettingsDrawer extends StatelessWidget {
                               color: scheme.primary,
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,
-                            title: const Text('覆盖已有标签'),
-                            subtitle: const Text('关闭时仅补全缺失字段，保留原有内容'),
+                            title: const Row(
+                              children: [
+                                Flexible(child: Text('覆盖已有标签')),
+                                SizedBox(width: 4),
+                                InfoIcon(
+                                  '关闭时仅补全缺失字段，保留原有内容\n'
+                                  '启用后执行自动补全会替换已有的标题、艺术家、专辑、封面与歌词\n'
+                                  '请谨慎启用该选项',
+                                ),
+                              ],
+                            ),
                             value: config.overwriteExisting,
                             onChanged: disabled
                                 ? null
@@ -262,7 +306,7 @@ class SettingsDrawer extends StatelessWidget {
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
-                                      '当前已开启「覆盖已有标签」，执行一键自动补全时会替换音频中已存在的标题、艺术家、专辑、封面与歌词。',
+                                      '已启用 "覆盖已有标签"，执行自动补全时会替换已有的标题、艺术家、专辑、封面与歌词',
                                       style: textTheme.bodySmall?.copyWith(
                                         color: scheme.onErrorContainer,
                                       ),
@@ -272,23 +316,23 @@ class SettingsDrawer extends StatelessWidget {
                               ),
                             ),
                           ],
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 20),
                           const Divider(),
                           const SizedBox(height: 14),
                           Text(
-                            '快捷键一览',
+                            '快捷键',
                             style: textTheme.titleSmall?.copyWith(
                               color: scheme.primary,
                             ),
                           ),
                           const SizedBox(height: 8),
-                          _shortcutRow(context, 'Ctrl + S', '保存当前曲目'),
+                          _shortcutRow(context, 'Ctrl + S', '保存当前歌曲'),
                           _shortcutRow(context, 'Ctrl + Shift + S', '保存全部修改'),
-                          _shortcutRow(context, 'Ctrl + F', '聚焦曲目搜索框'),
+                          _shortcutRow(context, 'Ctrl + F', '聚焦歌曲搜索框'),
                           _shortcutRow(context, 'Ctrl + Enter', '单曲匹配并预览'),
-                          _shortcutRow(context, 'Alt + ↑ / ↓', '切换上 / 下一首'),
-                          _shortcutRow(context, 'Ctrl + A', '全选当前筛选列表'),
-                          _shortcutRow(context, 'Delete', '从列表移除所选曲目'),
+                          _shortcutRow(context, 'Alt + ↑ / ↓', '切换上一首 / 下一首'),
+                          _shortcutRow(context, 'Ctrl + A', '全选当前列表'),
+                          _shortcutRow(context, 'Delete', '从列表移除所选歌曲'),
                           _shortcutRow(
                             context,
                             'Ctrl / Shift + 点击',
@@ -309,7 +353,7 @@ class SettingsDrawer extends StatelessWidget {
                                 ),
                               ),
                               subtitle: Text(
-                                '共 ${TagRepository.formatSpecs.length} 种格式，部分不支持写入',
+                                '共 ${TagRepository.formatSpecs.length} 种格式，部分附属标签仅支持读取',
                                 style: textTheme.bodySmall?.copyWith(
                                   color: scheme.onSurfaceVariant,
                                 ),
@@ -339,12 +383,12 @@ class SettingsDrawer extends StatelessWidget {
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                '写入：${spec.primaryWritableTag}',
+                                                '写入: ${spec.primaryWritableTag}',
                                                 style: textTheme.bodySmall,
                                               ),
                                               if (spec.readOnlyTags.isNotEmpty)
                                                 Text(
-                                                  '只读附属：${spec.readOnlyTags.join(' / ')}（仅读取不写入）',
+                                                  '只读附属: ${spec.readOnlyTags.join(' / ')}',
                                                   style: textTheme.labelSmall
                                                       ?.copyWith(
                                                         color: scheme.tertiary,
@@ -414,6 +458,93 @@ class SettingsDrawer extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+
+  Widget _buildFilenameRulesSection(
+    BuildContext context, {
+    required AutoTagConfig config,
+    required bool disabled,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final templates = config.filenameTemplates;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              '文件名解析格式',
+              style: textTheme.titleSmall?.copyWith(color: scheme.primary),
+            ),
+            const SizedBox(width: 4),
+            const InfoIcon(
+              '当标题或艺术家标签缺失时，按自定义规则或正则表达式解析文件名\n'
+              '未命中时自动回退内置 "艺术家 - 标题" 规则'
+              '该功能适用于拥有统一命名音乐库的情况下',
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (templates.isNotEmpty) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final tpl in templates)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 280),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: FilenameTemplateParser.isRegexPattern(tpl)
+                          ? scheme.secondaryContainer.withValues(alpha: 0.65)
+                          : scheme.primaryContainer.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      FilenameTemplateParser.formatReadable(tpl),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: FilenameTemplateParser.isRegexPattern(tpl)
+                          ? AppFonts.monoStyle(
+                              textTheme.labelSmall?.copyWith(
+                                color: scheme.onSecondaryContainer,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            )
+                          : textTheme.labelSmall?.copyWith(
+                              color: scheme.onPrimaryContainer,
+                              fontWeight: FontWeight.w600,
+                            ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+        ],
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: disabled
+                ? null
+                : () => showFilenamePatternDialog(
+                    context,
+                    controller: controller,
+                  ),
+            icon: const Icon(Icons.extension_outlined, size: 17),
+            label: Text(
+              templates.isEmpty ? '配置自定义格式' : '管理自定义格式 (${templates.length})',
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -527,16 +658,20 @@ class SettingsDrawer extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '专辑封面压缩',
-          style: textTheme.titleSmall?.copyWith(color: scheme.primary),
+        Row(
+          children: [
+            Text(
+              '专辑封面压缩',
+              style: textTheme.titleSmall?.copyWith(color: scheme.primary),
+            ),
+            const SizedBox(width: 4),
+            const InfoIcon('超出限制时自动等比缩小并按需转为 JPEG 压缩\n作用于网络获取、本地选图、拖入及压缩封面'),
+          ],
         ),
         const SizedBox(height: 10),
         Row(
           children: [
-            Expanded(
-              child: Text('最大分辨率', style: textTheme.bodyMedium),
-            ),
+            Expanded(child: Text('最大分辨率', style: textTheme.bodyMedium)),
             if (isCustomDim)
               TextButton(
                 onPressed: disabled
@@ -544,7 +679,7 @@ class SettingsDrawer extends StatelessWidget {
                     : () => _promptCustomCoverNumber(
                         context,
                         title: '自定义封面最大分辨率',
-                        label: '最大边长（像素，128~4096）',
+                        label: '最大边长 (128-4096)',
                         unit: 'px',
                         min: 128,
                         max: 4096,
@@ -576,7 +711,7 @@ class SettingsDrawer extends StatelessWidget {
                     await _promptCustomCoverNumber(
                       context,
                       title: '自定义封面最大分辨率',
-                      label: '最大边长（像素，128~4096）',
+                      label: '最大边长 (128-4096)',
                       unit: 'px',
                       min: 128,
                       max: 4096,
@@ -590,11 +725,11 @@ class SettingsDrawer extends StatelessWidget {
                   }
                 },
           items: [
-            const DropdownMenuItem(value: 0, child: Text('不限制（保持原图分辨率）')),
+            const DropdownMenuItem(value: 0, child: Text('不限制 (保持原图)')),
             const DropdownMenuItem(value: 500, child: Text('500 × 500 px')),
             const DropdownMenuItem(
               value: 800,
-              child: Text('800 × 800 px（推荐）'),
+              child: Text('800 × 800 px (推荐)'),
             ),
             const DropdownMenuItem(value: 1000, child: Text('1000 × 1000 px')),
             const DropdownMenuItem(value: 1200, child: Text('1200 × 1200 px')),
@@ -602,7 +737,7 @@ class SettingsDrawer extends StatelessWidget {
               value: _customSentinel,
               child: Text(
                 isCustomDim
-                    ? '自定义（$currentDim × $currentDim px）'
+                    ? '自定义 ($currentDim × $currentDim px)'
                     : '自定义分辨率...',
               ),
             ),
@@ -611,17 +746,15 @@ class SettingsDrawer extends StatelessWidget {
         const SizedBox(height: 12),
         Row(
           children: [
-            Expanded(
-              child: Text('最大文件大小', style: textTheme.bodyMedium),
-            ),
+            Expanded(child: Text('最大文件大小', style: textTheme.bodyMedium)),
             if (isCustomSize)
               TextButton(
                 onPressed: disabled
                     ? null
                     : () => _promptCustomCoverNumber(
                         context,
-                        title: '自定义封面最大体积',
-                        label: '最大文件体积（KB，32~20480）',
+                        title: '自定义封面最大文件大小',
+                        label: '最大文件大小 (32-20480)',
                         unit: 'KB',
                         min: 32,
                         max: 20480,
@@ -652,8 +785,8 @@ class SettingsDrawer extends StatelessWidget {
                   if (value == _customSentinel) {
                     await _promptCustomCoverNumber(
                       context,
-                      title: '自定义封面最大体积',
-                      label: '最大文件体积（KB，32~20480）',
+                      title: '自定义封面最大文件大小',
+                      label: '最大文件大小 (32-20480)',
                       unit: 'KB',
                       min: 32,
                       max: 20480,
@@ -665,22 +798,17 @@ class SettingsDrawer extends StatelessWidget {
                   }
                 },
           items: [
-            const DropdownMenuItem(value: 0, child: Text('不限制体积')),
+            const DropdownMenuItem(value: 0, child: Text('不限制')),
             const DropdownMenuItem(value: 200, child: Text('200 KB')),
-            const DropdownMenuItem(value: 500, child: Text('500 KB（推荐）')),
+            const DropdownMenuItem(value: 500, child: Text('500 KB (推荐)')),
             const DropdownMenuItem(value: 1024, child: Text('1 MB (1024 KB)')),
             DropdownMenuItem(
               value: _customSentinel,
               child: Text(
-                isCustomSize ? '自定义（$currentSizeKb KB）' : '自定义大小...',
+                isCustomSize ? '自定义 ($currentSizeKb KB)' : '自定义大小...',
               ),
             ),
           ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '超出限制时自动等比缩小并按需转为 JPEG 压缩，作用于联网获取、本地选图、拖入及一键压缩',
-          style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
         ),
       ],
     );
@@ -735,22 +863,6 @@ class SettingsDrawer extends StatelessWidget {
     if (confirmed != null) {
       onConfirm(confirmed);
     }
-  }
-
-  static String _formatDescription(EmbeddedLyricFormat format) {
-    return switch (format) {
-      EmbeddedLyricFormat.standardLrc => '通用行级时间轴格式，兼容绝大多数本地与车载播放器',
-      EmbeddedLyricFormat.enhancedLrc => '行内嵌逐字时间戳，支持卡拉 OK 式逐字高亮播放器',
-      EmbeddedLyricFormat.awlrc => '兼具标准 LRC 正文与尾部编码后的逐字时间轴格式，部分播放器不支持',
-    };
-  }
-
-  static String _saveTargetDescription(LyricSaveTarget target) {
-    return switch (target) {
-      LyricSaveTarget.embeddedOnly => '歌词直接写入音频内置标签，不生成外部文件',
-      LyricSaveTarget.lrcFileOnly => '歌词写入同目录同名 .lrc 文件，保留音频文件内原有内嵌歌词',
-      LyricSaveTarget.both => '同时写入音频内置标签并生成同目录同名 .lrc 文件',
-    };
   }
 
   static Widget _shortcutRow(BuildContext context, String keys, String desc) {
@@ -913,8 +1025,13 @@ class _UpdateSettingsSectionState extends State<_UpdateSettingsSection> {
           builder: (context, autoCheck, _) {
             return SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('自动检查更新'),
-              subtitle: const Text('启用后将在启动应用时静默检查更新'),
+              title: const Row(
+                children: [
+                  Flexible(child: Text('自动检查更新')),
+                  SizedBox(width: 4),
+                  InfoIcon('启用后将在启动应用时静默检查更新'),
+                ],
+              ),
               value: autoCheck,
               onChanged: widget.controller.updateAutoCheckUpdates,
             );

@@ -1,7 +1,7 @@
 /// 支持的三大国内音乐数据平台
 enum MusicPlatform {
   netease('网易云音乐'),
-  qqMusic('QQ音乐'),
+  qqMusic('QQ 音乐'),
   kugou('酷狗音乐');
 
   final String displayName;
@@ -13,7 +13,10 @@ enum SearchQueryOrigin {
   /// 标题和艺术家均非空（来自内嵌标签或用户在编辑器中填写的值）
   embeddedTags,
 
-  /// 标题或艺术家任一缺失，直接回退到文件名匹配
+  /// 标题或艺术家缺失，通过用户自定义文件名模板成功解析
+  filenameTemplate,
+
+  /// 标题或艺术家任一缺失，直接回退到内置文件名规则匹配
   filenameFallback,
 }
 
@@ -29,6 +32,12 @@ class MetadataSearchQuery {
   /// 当 origin 为 filenameFallback 且文件名含 "A - B" 分隔时，保存两段文本用于双向打分
   final (String left, String right)? filenameSplitParts;
 
+  /// 当 origin 为 filenameTemplate 时，记录命中的模板字符串
+  final String? matchedTemplate;
+
+  /// 多艺术家拆分时是否将 `&` / `＆` 视作分隔符
+  final bool splitArtistByAmpersand;
+
   const MetadataSearchQuery({
     required this.rawKeyword,
     this.title,
@@ -37,9 +46,20 @@ class MetadataSearchQuery {
     this.durationMs,
     required this.origin,
     this.filenameSplitParts,
+    this.matchedTemplate,
+    this.splitArtistByAmpersand = true,
   });
 
   String get artistText => artists.join(';');
+
+  /// 是否已明确解析出结构化的标题/艺术家字段（来自内嵌标签或自定义文件名模板）
+  bool get hasStructuredFields =>
+      origin == SearchQueryOrigin.embeddedTags ||
+      origin == SearchQueryOrigin.filenameTemplate;
+
+  /// 是否因标签缺失且自定义模板与内置文件名规则均未识别出结构，只能整串回退
+  bool get isUnparsedFilenameFallback =>
+      origin == SearchQueryOrigin.filenameFallback && filenameSplitParts == null;
 }
 
 /// 在线平台返回的候选歌曲元数据

@@ -48,7 +48,7 @@ class MetadataMatcher {
   static double score(MetadataSearchQuery query, MetadataCandidate candidate) {
     double baseScore;
 
-    if (query.origin == SearchQueryOrigin.embeddedTags) {
+    if (query.hasStructuredFields) {
       baseScore = _evaluateSingle(
         targetTitle: query.title ?? '',
         targetArtists: query.artists,
@@ -63,14 +63,20 @@ class MetadataMatcher {
         // 含 "A - B" 分隔时严格走双方向（歌手-歌名 / 歌名-歌手），避免忽略歌手让标题带 "原唱 XXX" 的翻唱拿高分
         final artistTitleScore = _evaluateSingle(
           targetTitle: right,
-          targetArtists: FilenameParser.splitArtists(left),
+          targetArtists: FilenameParser.splitArtists(
+            left,
+            splitAmpersand: query.splitArtistByAmpersand,
+          ),
           targetAlbum: query.album,
           targetDurationMs: query.durationMs,
           candidate: candidate,
         );
         final titleArtistScore = _evaluateSingle(
           targetTitle: left,
-          targetArtists: FilenameParser.splitArtists(right),
+          targetArtists: FilenameParser.splitArtists(
+            right,
+            splitAmpersand: query.splitArtistByAmpersand,
+          ),
           targetAlbum: query.album,
           targetDurationMs: query.durationMs,
           candidate: candidate,

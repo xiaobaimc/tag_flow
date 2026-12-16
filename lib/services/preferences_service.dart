@@ -36,6 +36,9 @@ class PreferencesService {
   static const _keyCoverMaxSizeKb = 'tag_flow.cover_max_size_kb';
   static const _keyShowListCoverThumbnails =
       'tag_flow.show_list_cover_thumbnails';
+  static const _keyFilenameTemplates = 'tag_flow.filename_templates';
+  static const _keySplitArtistByAmpersand =
+      'tag_flow.split_artist_by_ampersand';
   static const _keyTrackPaths = 'tag_flow.track_paths';
   static const _keyThemeMode = 'tag_flow.theme_mode';
   static const _keyThemeSeedColor = 'tag_flow.theme_seed_color';
@@ -77,6 +80,12 @@ class PreferencesService {
       coverMaxSizeKb: coverMaxSizeKb,
       showListCoverThumbnails:
           prefs.getBool(_keyShowListCoverThumbnails) ?? true,
+      filenameTemplates: List<String>.unmodifiable(
+        (prefs.getStringList(_keyFilenameTemplates) ?? const <String>[])
+            .where((t) => t.trim().isNotEmpty),
+      ),
+      splitArtistByAmpersand:
+          prefs.getBool(_keySplitArtistByAmpersand) ?? true,
     );
   }
 
@@ -95,6 +104,11 @@ class PreferencesService {
       prefs.setBool(
         _keyShowListCoverThumbnails,
         config.showListCoverThumbnails,
+      ),
+      prefs.setStringList(_keyFilenameTemplates, config.filenameTemplates),
+      prefs.setBool(
+        _keySplitArtistByAmpersand,
+        config.splitArtistByAmpersand,
       ),
     ]);
   }

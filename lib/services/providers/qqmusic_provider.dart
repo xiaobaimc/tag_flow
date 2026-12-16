@@ -131,7 +131,7 @@ class QQMusicMetadataProvider implements MusicMetadataProvider {
     }
 
     if (songs.isEmpty &&
-        query.origin == SearchQueryOrigin.embeddedTags &&
+        query.hasStructuredFields &&
         query.title != null &&
         query.title!.trim().isNotEmpty &&
         query.title!.trim() != keyword) {

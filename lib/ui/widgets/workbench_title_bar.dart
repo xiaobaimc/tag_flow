@@ -183,7 +183,7 @@ class _WorkbenchTitleBarState extends State<WorkbenchTitleBar> {
                       if (unsavedCount > 0) ...[
                         const SizedBox(width: 4),
                         Tooltip(
-                          message: '保存所有未保存修改 (Ctrl+Shift+S)',
+                          message: '保存全部未保存修改 (Ctrl + Shift + S)',
                           child: FilledButton.tonalIcon(
                             onPressed: isGlobalBusy
                                 ? null
@@ -221,7 +221,7 @@ class _WorkbenchTitleBarState extends State<WorkbenchTitleBar> {
                             Icons.auto_fix_high_outlined,
                             size: 17,
                           ),
-                          label: const Text('一键自动补全'),
+                          label: const Text('自动补全'),
                         ),
                       const SizedBox(width: 4),
                       ValueListenableBuilder(
@@ -229,8 +229,8 @@ class _WorkbenchTitleBarState extends State<WorkbenchTitleBar> {
                         builder: (context, config, _) {
                           return Tooltip(
                             message: config.overwriteExisting
-                                ? '设置（注意：已开启「覆盖已有标签」）'
-                                : '匹配与写入设置',
+                                ? '设置 (已启用 "覆盖已有标签")'
+                                : '设置',
                             child: IconButton(
                               onPressed: widget.onOpenSettings,
                               icon: Badge(

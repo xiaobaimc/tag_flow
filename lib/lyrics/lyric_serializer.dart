@@ -20,14 +20,14 @@ enum EmbeddedLyricFormat {
 
 /// 歌词写入目标位置
 enum LyricSaveTarget {
-  /// 默认：仅写入歌曲内置标签
-  embeddedOnly('仅写入内置标签', '写入内置标签'),
+  /// 默认：仅写入歌曲内嵌标签
+  embeddedOnly('仅写入内嵌标签', '内嵌标签'),
 
   /// 仅写入同目录同名 .lrc 文件（保留音频原有内嵌歌词不动）
-  lrcFileOnly('仅写入同名 .lrc 文件', '写入 .lrc'),
+  lrcFileOnly('仅写入同名 .lrc 文件', '.lrc 文件'),
 
-  /// 同时写入歌曲内置标签与同目录同名 .lrc 文件
-  both('同时写入内置标签与 .lrc 文件', '内置 + .lrc');
+  /// 同时写入歌曲内嵌标签与同目录同名 .lrc 文件
+  both('同时写入内嵌标签与 .lrc 文件', '内嵌 + .lrc');
 
   final String displayName;
   final String shortLabel;

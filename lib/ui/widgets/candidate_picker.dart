@@ -78,8 +78,8 @@ class _CandidatePickerState extends State<CandidatePicker> {
                   Expanded(
                     child: Text(
                       needsReview
-                          ? '低置信度结果，请挑选并「填入预览」核对封面与歌词（共 ${track.candidates.length} 项）'
-                          : '三平台搜索候选，点击「填入预览」再确认保存（共 ${track.candidates.length} 项）',
+                          ? '低置信度结果，请挑选并点击 "填入预览" 核对 (共 ${track.candidates.length} 项)'
+                          : '三平台搜索候选，点击 "填入预览" 核对后保存 (共 ${track.candidates.length} 项)',
                       style: textTheme.titleSmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -106,6 +106,7 @@ class _CandidatePickerState extends State<CandidatePicker> {
                 itemBuilder: (context, idx) {
                   final cand = track.candidates[idx];
                   final isCurrentPreview =
+                      !needsReview &&
                       track.matchedCandidate != null &&
                       track.matchedCandidate!.platform == cand.platform &&
                       track.matchedCandidate!.platformTrackId ==
@@ -357,7 +358,7 @@ class _CandidatePickerState extends State<CandidatePicker> {
     final label = diffSec > 0 ? '+${absSec}s' : '-${absSec}s';
     return Tooltip(
       message:
-          '与本地时长（${_formatDuration(localMs)}）相差 $label${isLarge ? '，可能为不同版本' : ''}',
+          '与本地时长 (${_formatDuration(localMs)}) 相差 $label${isLarge ? '，可能为不同版本' : ''}',
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
         decoration: BoxDecoration(

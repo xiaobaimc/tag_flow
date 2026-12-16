@@ -145,14 +145,14 @@ class _CoverSectionState extends State<CoverSection> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '封面原图预览 · $dimText · $kb KB'
+                        '封面预览 · $dimText · $kb KB'
                         '${widget.track.coverMime != null ? ' · ${widget.track.coverMime}' : ''}',
                         style: Theme.of(ctx).textTheme.titleSmall,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     IconButton(
-                      tooltip: '关闭预览',
+                      tooltip: '关闭',
                       onPressed: () => Navigator.of(ctx).pop(),
                       icon: const Icon(Icons.close),
                     ),
@@ -390,7 +390,7 @@ class _CoverSectionState extends State<CoverSection> {
               ),
               if (widget.onCompress != null && track.hasCover)
                 Tooltip(
-                  message: '按设置中的分辨率与体积上限压缩当前封面',
+                  message: '按设置中的分辨率与文件大小上限压缩当前封面',
                   child: TextButton(
                     onPressed: widget.isBusy ? null : widget.onCompress,
                     style: TextButton.styleFrom(
@@ -415,7 +415,7 @@ class _CoverSectionState extends State<CoverSection> {
               if (isCoverModified && widget.onRevert != null)
                 Tooltip(
                   message:
-                      '还原封面（原值：${track.originalFieldDisplayValue(TrackField.cover)}）',
+                      '还原封面 (原值: ${track.originalFieldDisplayValue(TrackField.cover)})',
                   child: IconButton(
                     onPressed: widget.isBusy ? null : widget.onRevert,
                     icon: const Icon(Icons.undo_rounded, size: 16),

@@ -161,7 +161,7 @@ class _BatchEditPanelState extends State<BatchEditPanel> {
 
   Future<void> _pickBatchCover() async {
     final file = await FilePicker.pickFile(
-      dialogTitle: '选择要批量应用的封面图片',
+      dialogTitle: '选择批量应用的封面图片',
       type: FileType.custom,
       allowedExtensions: FilePickerFilters.coverImageExtensions(),
     );
@@ -235,14 +235,14 @@ class _BatchEditPanelState extends State<BatchEditPanel> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '批量编辑 · 已选 ${tracks.length} 首曲目',
+                            '批量编辑 · 已选 ${tracks.length} 首歌曲',
                             style: textTheme.titleMedium,
                           ),
                           const Spacer(),
                           OutlinedButton.icon(
                             onPressed: widget.controller.clearMultiSelection,
                             icon: const Icon(Icons.close, size: 16),
-                            label: const Text('退出多选'),
+                            label: const Text('取消多选'),
                           ),
                         ],
                       ),
@@ -279,7 +279,7 @@ class _BatchEditPanelState extends State<BatchEditPanel> {
                                 ? _applyAndSave
                                 : null,
                             icon: const Icon(Icons.save_outlined, size: 18),
-                            label: const Text('应用并保存所选'),
+                            label: const Text('应用并保存'),
                           ),
                           FilledButton.tonalIcon(
                             onPressed: (!isGlobalBusy && _hasAnySelectedField)
@@ -296,7 +296,7 @@ class _BatchEditPanelState extends State<BatchEditPanel> {
                                 ? () => setState(_resetFromSelection)
                                 : null,
                             icon: const Icon(Icons.restore_outlined, size: 18),
-                            label: const Text('重置表单'),
+                            label: const Text('重置'),
                           ),
                         ],
                       ),
@@ -313,7 +313,7 @@ class _BatchEditPanelState extends State<BatchEditPanel> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '勾选或直接输入需要统一修改的字段（未勾选的字段保持各曲目原值）',
+                        '勾选或输入需要统一修改的字段 (未勾选字段保持原值)',
                         style: textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -324,7 +324,7 @@ class _BatchEditPanelState extends State<BatchEditPanel> {
                         controller: _artistCtrl,
                         checked: _applyArtist,
                         isMixed: _commonString(tracks, (t) => t.artist) == null,
-                        hint: '多艺术家请用英文分号 ; 分隔',
+                        hint: '多艺术家请使用英文分号 ; 分隔',
                         onToggle: (v) => setState(() => _applyArtist = v),
                       ),
                       const SizedBox(height: 10),
@@ -442,10 +442,10 @@ class _BatchEditPanelState extends State<BatchEditPanel> {
                             const SizedBox(height: 4),
                             Text(
                               !_applyCover
-                                  ? '未勾选：保持各曲目现有封面不变'
+                                  ? '未勾选：保持各歌曲现有封面不变'
                                   : _batchCoverBytes != null
-                                  ? '已选择封面（${(_batchCoverBytes!.length / 1024).toStringAsFixed(0)} KB），将统一写入所选曲目'
-                                  : '已勾选且未选图片：将清空所选曲目的内嵌封面',
+                                  ? '已选择封面 (${(_batchCoverBytes!.length / 1024).toStringAsFixed(0)} KB)，将统一写入所选歌曲'
+                                  : '已勾选且未选图片：将清空所选歌曲的内嵌封面',
                               style: textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
@@ -457,7 +457,7 @@ class _BatchEditPanelState extends State<BatchEditPanel> {
                       OutlinedButton.icon(
                         onPressed: isGlobalBusy ? null : _pickBatchCover,
                         icon: const Icon(Icons.image_outlined, size: 16),
-                        label: const Text('选择封面图'),
+                        label: const Text('选择图片'),
                       ),
                     ],
                   ),

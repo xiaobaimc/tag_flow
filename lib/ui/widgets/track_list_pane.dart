@@ -104,7 +104,7 @@ class _TrackListPaneState extends State<TrackListPane> {
                   focusNode: widget.searchFocusNode,
                   onChanged: controller.setSearchQuery,
                   decoration: InputDecoration(
-                    hintText: '模糊搜索标题、艺术家、专辑或文件名 (Ctrl+F)',
+                    hintText: '搜索标题、艺术家、专辑或文件名 (Ctrl + F)',
                     prefixIcon: const Icon(Icons.search, size: 18),
                     prefixIconConstraints: const BoxConstraints(
                       minWidth: 34,
@@ -129,7 +129,7 @@ class _TrackListPaneState extends State<TrackListPane> {
               ),
               const SizedBox(width: 4),
               PopupMenuButton<String>(
-                tooltip: '添加曲目到列表',
+                tooltip: '添加歌曲',
                 enabled: !controller.isGlobalBusy,
                 icon: const Icon(Icons.add_rounded, size: 20),
                 onSelected: (value) {
@@ -161,7 +161,7 @@ class _TrackListPaneState extends State<TrackListPane> {
                 ],
               ),
               Tooltip(
-                message: isSelectionMode ? '退出多选模式' : '开启多选模式',
+                message: isSelectionMode ? '取消多选' : '多选歌曲',
                 child: IconButton(
                   onPressed: controller.tracks.isEmpty
                       ? null
@@ -177,7 +177,7 @@ class _TrackListPaneState extends State<TrackListPane> {
                 ),
               ),
               Tooltip(
-                message: '清空曲目列表',
+                message: '清空歌曲列表',
                 child: IconButton(
                   onPressed: (controller.isBusy || controller.tracks.isEmpty)
                       ? null
@@ -296,8 +296,8 @@ class _TrackListPaneState extends State<TrackListPane> {
                       const SizedBox(height: 8),
                       Text(
                         controller.searchQuery.isNotEmpty
-                            ? '没有匹配「${controller.searchQuery}」的曲目'
-                            : '当前筛选条件下没有曲目',
+                            ? '未找到匹配 "${controller.searchQuery}" 的歌曲'
+                            : '当前筛选条件下没有歌曲',
                         style: textTheme.bodyMedium?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -433,7 +433,7 @@ class _TrackListTileState extends State<_TrackListTile> {
                   : Icons.check_box_outline_blank,
               size: 18,
             ),
-            title: Text(widget.isSelected ? '取消多选此项' : '加入多选'),
+            title: Text(widget.isSelected ? '取消多选' : '加入多选'),
           ),
         ),
         const PopupMenuDivider(),
@@ -583,7 +583,7 @@ class _TrackListTileState extends State<_TrackListTile> {
                               !isTrackBusy &&
                               !widget.controller.isGlobalBusy)
                             Tooltip(
-                              message: '从列表移除（不删除本地文件）',
+                              message: '从列表移除 (不删除本地文件)',
                               child: IconButton(
                                 onPressed: widget.onRemoveSingle,
                                 icon: Icon(
@@ -671,7 +671,7 @@ class _TrackListTileState extends State<_TrackListTile> {
           Icon(Icons.check_circle_outline, size: 13, color: scheme.primary),
           const SizedBox(width: 3),
           Text(
-            '元数据完整',
+            '标签完整',
             style: textTheme.labelSmall?.copyWith(
               color: scheme.primary,
               fontSize: 11,
@@ -693,7 +693,7 @@ class _TrackListTileState extends State<_TrackListTile> {
         child: Text(
           missing.length == 1
               ? '缺${missing.first}'
-              : '缺 ${missing.length} 项 (${missing.take(2).join('·')}${missing.length > 2 ? '…' : ''})',
+              : '缺 ${missing.length} 项 (${missing.take(2).join(' · ')}${missing.length > 2 ? '...' : ''})',
           style: textTheme.labelSmall?.copyWith(
             color: scheme.onErrorContainer,
             fontSize: 10.5,
@@ -743,7 +743,7 @@ class _TrackListTileState extends State<_TrackListTile> {
       ),
       TrackProcessStatus.needsReview => (
         Icons.fact_check_outlined,
-        '待挑选(${track.candidates.length})',
+        '待挑选 (${track.candidates.length})',
         scheme.tertiary,
       ),
       TrackProcessStatus.completed => (

@@ -50,7 +50,7 @@ class NeteaseMetadataProvider implements MusicMetadataProvider {
 
     // 带歌手搜索无结果时，退回仅按歌名再查一次
     if (songs.isEmpty &&
-        query.origin == SearchQueryOrigin.embeddedTags &&
+        query.hasStructuredFields &&
         query.title != null &&
         query.title!.trim().isNotEmpty &&
         query.title!.trim() != keyword) {

@@ -40,6 +40,12 @@ class AutoTagConfig {
   /// 是否在左侧曲目列表显示封面缩略图（关闭可进一步降低大曲库内存占用）
   final bool showListCoverThumbnails;
 
+  /// 用户自定义文件名解析模板（按顺序优先匹配，未命中回退内置规则）
+  final List<String> filenameTemplates;
+
+  /// 多艺术家拆分时是否将 `&` / `＆` 识别为分隔符（如 `艺术家1&艺术家2`）
+  final bool splitArtistByAmpersand;
+
   /// 自动补齐哪些字段
   final bool fillTitle;
   final bool fillArtist;
@@ -62,6 +68,8 @@ class AutoTagConfig {
     this.coverMaxDimension = 800,
     this.coverMaxSizeKb = 500,
     this.showListCoverThumbnails = true,
+    this.filenameTemplates = const [],
+    this.splitArtistByAmpersand = true,
     this.fillTitle = true,
     this.fillArtist = true,
     this.fillAlbum = true,
@@ -95,6 +103,8 @@ class AutoTagConfig {
     Object? coverMaxDimension = _unset,
     Object? coverMaxSizeKb = _unset,
     bool? showListCoverThumbnails,
+    List<String>? filenameTemplates,
+    bool? splitArtistByAmpersand,
     bool? fillTitle,
     bool? fillArtist,
     bool? fillAlbum,
@@ -121,6 +131,9 @@ class AutoTagConfig {
           : coverMaxSizeKb as int?,
       showListCoverThumbnails:
           showListCoverThumbnails ?? this.showListCoverThumbnails,
+      filenameTemplates: filenameTemplates ?? this.filenameTemplates,
+      splitArtistByAmpersand:
+          splitArtistByAmpersand ?? this.splitArtistByAmpersand,
       fillTitle: fillTitle ?? this.fillTitle,
       fillArtist: fillArtist ?? this.fillArtist,
       fillAlbum: fillAlbum ?? this.fillAlbum,
@@ -165,7 +178,11 @@ class AutoTagPipeline {
     AudioTrack track, {
     AutoTagConfig config = const AutoTagConfig(),
   }) async {
-    final query = FilenameParser.buildQuery(track);
+    final query = FilenameParser.buildQuery(
+      track,
+      customTemplates: config.filenameTemplates,
+      splitArtistByAmpersand: config.splitArtistByAmpersand,
+    );
     if (query.rawKeyword.trim().isEmpty) {
       return TrackSearchResult(query: query, candidates: const []);
     }

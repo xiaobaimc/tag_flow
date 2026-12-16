@@ -9,12 +9,14 @@ import 'package:material_ui/material_ui.dart';
 import '../controllers/workbench_controller.dart';
 import '../models/audio_track.dart';
 import '../models/metadata_candidate.dart';
+import '../services/auto_tag_pipeline.dart';
 import '../services/filename_parser.dart';
 import '../services/providers/music_metadata_provider.dart';
 import 'app_fonts.dart';
 import 'file_picker_filters.dart';
 import 'widgets/candidate_picker.dart';
 import 'widgets/cover_section.dart';
+import 'widgets/filename_pattern_dialog.dart';
 import 'widgets/track_cover_builder.dart';
 
 /// 右侧全功能标签编辑器：卡片式分组、字段差异高亮、单字段还原、封面预览与候选对比
@@ -227,15 +229,26 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
     return ValueListenableBuilder<AudioTrack>(
       valueListenable: listenable,
       builder: (context, track, _) {
-        return ValueListenableBuilder<StatusSnapshot>(
-          valueListenable: widget.controller.statusNotifier,
-          builder: (context, status, _) {
-            return ValueListenableBuilder<Set<String>>(
-              valueListenable: widget.controller.busyPathsNotifier,
-              builder: (context, busyPaths, _) {
-                final isTrackBusy =
-                    status.isGlobalBusy || busyPaths.contains(track.filePath);
-                return _buildEditorBody(context, track, isTrackBusy);
+        return ValueListenableBuilder<AutoTagConfig>(
+          valueListenable: widget.controller.configNotifier,
+          builder: (context, config, _) {
+            return ValueListenableBuilder<StatusSnapshot>(
+              valueListenable: widget.controller.statusNotifier,
+              builder: (context, status, _) {
+                return ValueListenableBuilder<Set<String>>(
+                  valueListenable: widget.controller.busyPathsNotifier,
+                  builder: (context, busyPaths, _) {
+                    final isTrackBusy =
+                        status.isGlobalBusy ||
+                        busyPaths.contains(track.filePath);
+                    return _buildEditorBody(
+                      context,
+                      track,
+                      config,
+                      isTrackBusy,
+                    );
+                  },
+                );
               },
             );
           },
@@ -247,9 +260,14 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
   Widget _buildEditorBody(
     BuildContext context,
     AudioTrack track,
+    AutoTagConfig config,
     bool isTrackBusy,
   ) {
-    final queryPreview = FilenameParser.buildQuery(track);
+    final queryPreview = FilenameParser.buildQuery(
+      track,
+      customTemplates: config.filenameTemplates,
+      splitArtistByAmpersand: config.splitArtistByAmpersand,
+    );
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final lyricsModified = track.isFieldModified(TrackField.lyrics);
@@ -290,7 +308,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Tooltip(
-                      message: '保存当前曲目修改 (Ctrl+S)',
+                      message: '保存当前歌曲修改 (Ctrl + S)',
                       child: FilledButton.icon(
                         onPressed: (!isTrackBusy && track.hasUnsavedEdits)
                             ? () => widget.controller.saveTrackEdits(
@@ -321,7 +339,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                       label: const Text('还原全部'),
                     ),
                     Tooltip(
-                      message: '三平台自动匹配并填入预览 (Ctrl+Enter)',
+                      message: '三平台自动匹配并填入预览 (Ctrl + Enter)',
                       child: FilledButton.tonalIcon(
                         onPressed: isTrackBusy
                             ? null
@@ -370,42 +388,11 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // 匹配依据提示条
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest.withValues(
-                      alpha: 0.45,
-                    ),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        queryPreview.origin == SearchQueryOrigin.embeddedTags
-                            ? Icons.label_outline
-                            : Icons.description_outlined,
-                        size: 15,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          queryPreview.origin == SearchQueryOrigin.embeddedTags
-                              ? '匹配依据：标题 + 艺术家（${queryPreview.title} / ${queryPreview.artistText}）'
-                              : '匹配依据：标题或艺术家缺失，回退文件名（${queryPreview.rawKeyword}）',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
+                _buildQueryBasisBanner(
+                  context,
+                  track: track,
+                  queryPreview: queryPreview,
+                  isTrackBusy: isTrackBusy,
                 ),
 
                 // 错误提示条
@@ -535,7 +522,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                                     track: track,
                                     field: TrackField.album,
                                     ctrl: _albumCtrl,
-                                    hint: '所属专辑名称',
+                                    hint: '专辑名称',
                                     isTrackBusy: isTrackBusy,
                                   ),
                                 ],
@@ -690,7 +677,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                               builder: (context, config, _) {
                                 return Tooltip(
                                   message:
-                                      '当前歌词保存位置：${config.lyricSaveTarget.displayName}（可在右上角「设置」调整）',
+                                      '当前歌词写入位置：${config.lyricSaveTarget.displayName}\n可在右上角 "设置" 中更改',
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 6,
@@ -754,7 +741,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                             if (lyricsModified)
                               Tooltip(
                                 message:
-                                    '还原歌词（${track.originalFieldDisplayValue(TrackField.lyrics)}）',
+                                    '还原歌词 (${track.originalFieldDisplayValue(TrackField.lyrics)})',
                                 child: IconButton(
                                   onPressed: isTrackBusy
                                       ? null
@@ -806,8 +793,8 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                           ),
                           decoration: InputDecoration(
                             hintText: !track.lyricsLoaded && track.hasSavedLyrics
-                                ? '正在按需加载内嵌歌词...'
-                                : '暂无内嵌歌词，可直接粘贴编辑或点击「网络获取歌词」/「匹配并预览」',
+                                ? '正在加载内嵌歌词...'
+                                : '暂无内嵌歌词，可直接粘贴编辑，或点击 "网络获取歌词" / "匹配并预览"',
                             enabledBorder: lyricsModified
                                 ? OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(8),
@@ -850,7 +837,11 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                                 _formatDuration(track.durationMs!),
                               ),
                             if (track.bitrate != null)
-                              _techChip(context, '码率', '${track.bitrate} kbps'),
+                              _techChip(
+                                context,
+                                '比特率',
+                                '${track.bitrate} kbps',
+                              ),
                             if (track.sampleRate != null)
                               _techChip(
                                 context,
@@ -884,7 +875,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                                   Clipboard.setData(
                                     ClipboardData(text: track.filePath),
                                   );
-                                  widget.controller.notifyInfo('已复制文件路径到剪贴板');
+                                  widget.controller.notifyInfo('已复制文件路径');
                                 },
                                 icon: const Icon(Icons.copy_outlined, size: 15),
                                 visualDensity: VisualDensity.compact,
@@ -927,7 +918,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          '$label：',
+          '$label: ',
           style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
         ),
         Text(
@@ -976,7 +967,7 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
         suffixIcon: isModified
             ? Tooltip(
                 message:
-                    '还原「${field.label}」（原值：${track.originalFieldDisplayValue(field)}）',
+                    '还原 "${field.label}" (原值: ${track.originalFieldDisplayValue(field)})',
                 child: IconButton(
                   onPressed: isTrackBusy
                       ? null
@@ -992,6 +983,125 @@ class _TagEditorPanelState extends State<TagEditorPanel> {
                 ),
               )
             : null,
+      ),
+    );
+  }
+
+  Widget _buildQueryBasisBanner(
+    BuildContext context, {
+    required AudioTrack track,
+    required MetadataSearchQuery queryPreview,
+    required bool isTrackBusy,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final isUnparsed = queryPreview.isUnparsedFilenameFallback;
+    final isTemplate = queryPreview.origin == SearchQueryOrigin.filenameTemplate;
+
+    final String summaryText;
+    final IconData leadingIcon;
+    final Color bgColor;
+    final Color fgColor;
+    final Color? borderColor;
+
+    if (queryPreview.origin == SearchQueryOrigin.embeddedTags) {
+      summaryText =
+          '匹配依据：标题 + 艺术家 (${queryPreview.title} / ${queryPreview.artistText})';
+      leadingIcon = Icons.label_outline;
+      bgColor = scheme.surfaceContainerHighest.withValues(alpha: 0.45);
+      fgColor = scheme.onSurfaceVariant;
+      borderColor = null;
+    } else if (isTemplate) {
+      final parts = <String>[
+        if (queryPreview.title != null && queryPreview.title!.isNotEmpty)
+          queryPreview.title!,
+        if (queryPreview.artistText.isNotEmpty) queryPreview.artistText,
+      ];
+      summaryText = '匹配依据：自定义文件名格式 (${parts.join(' / ')})';
+      leadingIcon = Icons.extension_outlined;
+      bgColor = scheme.primaryContainer.withValues(alpha: 0.35);
+      fgColor = scheme.onPrimaryContainer;
+      borderColor = scheme.primary.withValues(alpha: 0.35);
+    } else if (isUnparsed) {
+      summaryText =
+          '匹配依据：标题或艺术家缺失，内置规则未识别 (${queryPreview.rawKeyword})';
+      leadingIcon = Icons.rule_folder_outlined;
+      bgColor = scheme.tertiaryContainer.withValues(alpha: 0.35);
+      fgColor = scheme.onTertiaryContainer;
+      borderColor = scheme.tertiary.withValues(alpha: 0.45);
+    } else {
+      summaryText = '匹配依据：标题或艺术家缺失，回退文件名 (${queryPreview.rawKeyword})';
+      leadingIcon = Icons.description_outlined;
+      bgColor = scheme.surfaceContainerHighest.withValues(alpha: 0.45);
+      fgColor = scheme.onSurfaceVariant;
+      borderColor = null;
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: (isUnparsed || isTemplate) ? 5 : 7,
+      ),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(8),
+        border: borderColor != null ? Border.all(color: borderColor) : null,
+      ),
+      child: Row(
+        children: [
+          Icon(leadingIcon, size: 15, color: fgColor),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              summaryText,
+              style: textTheme.bodySmall?.copyWith(color: fgColor),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (isUnparsed) ...[
+            const SizedBox(width: 8),
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                textStyle: textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onPressed: isTrackBusy
+                  ? null
+                  : () => showFilenamePatternDialog(
+                      context,
+                      controller: widget.controller,
+                      sampleFilePath: track.filePath,
+                    ),
+              icon: const Icon(Icons.extension_outlined, size: 14),
+              label: const Text('自定义格式'),
+            ),
+          ] else if (isTemplate) ...[
+            const SizedBox(width: 6),
+            TextButton(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                textStyle: textTheme.labelSmall,
+              ),
+              onPressed: isTrackBusy
+                  ? null
+                  : () => showFilenamePatternDialog(
+                      context,
+                      controller: widget.controller,
+                      sampleFilePath: track.filePath,
+                    ),
+              child: const Text('调整格式'),
+            ),
+          ],
+        ],
       ),
     );
   }

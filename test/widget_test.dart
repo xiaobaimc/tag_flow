@@ -25,6 +25,7 @@ import 'package:tag_flow/services/providers/music_metadata_provider.dart';
 import 'package:tag_flow/services/tag_repository.dart';
 import 'package:tag_flow/services/track_search_service.dart';
 import 'package:tag_flow/ui/tag_flow_app.dart';
+import 'package:tag_flow/ui/widgets/candidate_picker.dart';
 
 void main() {
   setUp(() {
@@ -38,7 +39,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Tag Flow'), findsOneWidget);
-      expect(find.text('开始整理曲目标签'), findsOneWidget);
+      expect(find.text('开始整理歌曲标签'), findsOneWidget);
       expect(find.textContaining('标准行级 LRC'), findsOneWidget);
 
       final ctx = tester.element(find.text('Tag Flow'));
@@ -570,10 +571,10 @@ void main() {
       await tester.pumpWidget(TagFlowApp(controller: controller));
       await tester.pumpAndSettle();
 
-      // 打开设置抽屉并开启「覆盖已有标签」
+      // 打开设置抽屉并开启 "覆盖已有标签"
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
-      expect(find.text('匹配与写入设置'), findsOneWidget);
+      expect(find.text('设置'), findsOneWidget);
       final overwriteTile = find.text('覆盖已有标签');
       await tester.dragUntilVisible(
         overwriteTile,
@@ -584,12 +585,12 @@ void main() {
       await tester.tap(overwriteTile);
       await tester.pumpAndSettle();
       await tester.dragUntilVisible(
-        find.textContaining('当前已开启「覆盖已有标签」'),
+        find.textContaining('已启用 "覆盖已有标签"'),
         find.byType(ListView).last,
         const Offset(0, -150),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('当前已开启「覆盖已有标签」'), findsOneWidget);
+      expect(find.textContaining('已启用 "覆盖已有标签"'), findsOneWidget);
 
       // 关闭抽屉
       await tester.tap(find.byIcon(Icons.close));
@@ -602,7 +603,7 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.delete_sweep_outlined));
       await tester.pumpAndSettle();
-      expect(find.text('确认清空曲目列表'), findsOneWidget);
+      expect(find.text('确认清空歌曲列表'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(controller.tracks.length, 2);
@@ -610,7 +611,7 @@ void main() {
       // 切换为多选 -> 右侧展示批量编辑面板
       controller.toggleTrackSelection(1);
       await tester.pumpAndSettle();
-      expect(find.text('批量编辑 · 已选 2 首曲目'), findsOneWidget);
+      expect(find.text('批量编辑 · 已选 2 首歌曲'), findsOneWidget);
 
       // 验证悬浮 Toast（合并计数 + 错误复制按钮）
       controller.notifyError('网络超时');
@@ -1040,6 +1041,105 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
+
+  testWidgets(
+    'Low-confidence match results show 填入预览 (not 重新填入) until a candidate is actually applied',
+    (WidgetTester tester) async {
+      final repo = _FakeTagRepository({
+        r'E:\Music\unknown.flac': const AudioTrack(
+          filePath: r'E:\Music\unknown.flac',
+          fileName: 'unknown.flac',
+          title: '晴天',
+          artist: '周杰伦',
+          durationMs: 269000,
+        ),
+      });
+      const provider = _StubProvider(
+        platform: MusicPlatform.netease,
+        lyricsById: {},
+        searchResults: [
+          MetadataCandidate(
+            platform: MusicPlatform.netease,
+            platformTrackId: 'low-1',
+            title: '晴天',
+            artists: ['周杰伦'],
+            album: '叶惠美',
+            durationMs: 269000,
+          ),
+          MetadataCandidate(
+            platform: MusicPlatform.netease,
+            platformTrackId: 'low-2',
+            title: '晴天',
+            artists: ['周杰伦'],
+            album: '精选集',
+            durationMs: 268000,
+          ),
+        ],
+      );
+      final controller = WorkbenchController(
+        tagRepository: repo,
+        pipeline: AutoTagPipeline(tagRepository: repo, providers: [provider]),
+      );
+      addTearDown(controller.dispose);
+      await controller.importFiles([r'E:\Music\unknown.flac']);
+
+      await controller.searchSingleTrack(0, fillDraftOnHighConfidence: true);
+
+      final trackAfterSearch = controller.tracks.first;
+      expect(trackAfterSearch.status, TrackProcessStatus.needsReview);
+      expect(trackAfterSearch.candidates.length, 2);
+      expect(trackAfterSearch.matchedCandidate, isNull);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CandidatePicker(
+              track: trackAfterSearch,
+              isBusy: false,
+              onSelectCandidate: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('填入预览'), findsNWidgets(2));
+      expect(find.text('重新填入'), findsNothing);
+      expect(find.text('当前预览'), findsNothing);
+
+      // 手动点击第一项填入预览后，第一项才应显示「当前预览」与「重新填入」
+      await controller.previewCandidateInEditor(
+        0,
+        trackAfterSearch.candidates.first,
+      );
+      final trackAfterPreview = controller.tracks.first;
+      expect(trackAfterPreview.status, TrackProcessStatus.idle);
+      expect(trackAfterPreview.matchedCandidate?.platformTrackId, 'low-1');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CandidatePicker(
+              track: trackAfterPreview,
+              isBusy: false,
+              onSelectCandidate: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('重新填入'), findsOneWidget);
+      expect(find.text('填入预览'), findsOneWidget);
+      expect(find.text('当前预览'), findsOneWidget);
+
+      // 批量自动补全遇到低置信度时也不应误标 matchedCandidate
+      await controller.runAutoCompleteAll();
+      final trackAfterBatch = controller.tracks.first;
+      expect(trackAfterBatch.status, TrackProcessStatus.needsReview);
+      expect(trackAfterBatch.matchedCandidate, isNull);
+    },
+  );
 }
 
 class _FakeTagRepository extends TagRepository {
@@ -1114,8 +1214,13 @@ class _StubProvider implements MusicMetadataProvider {
   @override
   final MusicPlatform platform;
   final Map<String, LyricFetchResult?> lyricsById;
+  final List<MetadataCandidate> searchResults;
 
-  const _StubProvider({required this.platform, required this.lyricsById});
+  const _StubProvider({
+    required this.platform,
+    required this.lyricsById,
+    this.searchResults = const [],
+  });
 
   @override
   Future<CoverImageData?> fetchCover(
@@ -1135,5 +1240,5 @@ class _StubProvider implements MusicMetadataProvider {
   @override
   Future<List<MetadataCandidate>> searchTracks(
     MetadataSearchQuery query,
-  ) async => const [];
+  ) async => searchResults;
 }
