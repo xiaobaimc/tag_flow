@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,8 +25,10 @@ import 'package:tag_flow/services/preferences_service.dart';
 import 'package:tag_flow/services/providers/music_metadata_provider.dart';
 import 'package:tag_flow/services/tag_repository.dart';
 import 'package:tag_flow/services/track_search_service.dart';
+import 'package:tag_flow/ui/tag_editor_panel.dart';
 import 'package:tag_flow/ui/tag_flow_app.dart';
 import 'package:tag_flow/ui/widgets/candidate_picker.dart';
+import 'package:tag_flow/ui/widgets/track_list_pane.dart';
 
 void main() {
   setUp(() {
@@ -1138,6 +1141,103 @@ void main() {
       final trackAfterBatch = controller.tracks.first;
       expect(trackAfterBatch.status, TrackProcessStatus.needsReview);
       expect(trackAfterBatch.matchedCandidate, isNull);
+    },
+  );
+
+  testWidgets(
+    'File drop zone covers empty state when empty, and only left TrackListPane when tracks exist',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = _FakeTagRepository({
+        r'E:\Music\a.flac': const AudioTrack(
+          filePath: r'E:\Music\a.flac',
+          fileName: 'a.flac',
+          title: '晴天',
+          artist: '周杰伦',
+        ),
+      });
+      final controller = WorkbenchController(
+        tagRepository: repo,
+        pipeline: AutoTagPipeline(tagRepository: repo, providers: const []),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(TagFlowApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      // 1. 空态下：拖放区域覆盖整个主内容区
+      final emptyDropZoneFinder = find.byKey(
+        const ValueKey('empty_file_drop_zone'),
+      );
+      expect(emptyDropZoneFinder, findsOneWidget);
+      expect(tester.getSize(emptyDropZoneFinder).width, closeTo(1280, 1));
+
+      final emptyDropTarget = tester.widget<DropTarget>(
+        find.descendant(
+          of: emptyDropZoneFinder,
+          matching: find.byType(DropTarget),
+        ),
+      );
+      emptyDropTarget.onDragEntered?.call(
+        DropEventDetails(
+          localPosition: const Offset(100, 100),
+          globalPosition: const Offset(100, 100),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('松开即可导入音频文件或文件夹'), findsOneWidget);
+
+      // 2. 导入文件后：拖放区域仅覆盖左侧 TrackListPane，不覆盖右侧 TagEditorPanel
+      await controller.importFiles([r'E:\Music\a.flac']);
+      await tester.pumpAndSettle();
+
+      expect(emptyDropZoneFinder, findsNothing);
+      final listDropZoneFinder = find.byKey(
+        const ValueKey('track_list_file_drop_zone'),
+      );
+      expect(listDropZoneFinder, findsOneWidget);
+
+      final listDropZoneRect = tester.getRect(listDropZoneFinder);
+      final trackListRect = tester.getRect(find.byType(TrackListPane));
+      final editorRect = tester.getRect(find.byType(TagEditorPanel));
+
+      expect(listDropZoneRect, equals(trackListRect));
+      expect(listDropZoneRect.right, lessThanOrEqualTo(editorRect.left));
+
+      final listDropTarget = tester.widget<DropTarget>(
+        find.descendant(
+          of: listDropZoneFinder,
+          matching: find.byType(DropTarget),
+        ),
+      );
+      listDropTarget.onDragEntered?.call(
+        DropEventDetails(
+          localPosition: const Offset(50, 50),
+          globalPosition: const Offset(50, 100),
+        ),
+      );
+      await tester.pump();
+
+      final hintFinder = find.text('松开即可导入音频文件或文件夹');
+      expect(hintFinder, findsOneWidget);
+      final hintRect = tester.getRect(hintFinder);
+      expect(hintRect.left, greaterThanOrEqualTo(trackListRect.left));
+      expect(hintRect.right, lessThanOrEqualTo(trackListRect.right));
+      expect(hintRect.top, greaterThanOrEqualTo(trackListRect.top));
+      expect(hintRect.bottom, lessThanOrEqualTo(trackListRect.bottom));
+
+      listDropTarget.onDragExited?.call(
+        DropEventDetails(
+          localPosition: Offset.zero,
+          globalPosition: Offset.zero,
+        ),
+      );
+      await tester.pump();
+      expect(hintFinder, findsNothing);
     },
   );
 }

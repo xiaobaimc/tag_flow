@@ -89,7 +89,6 @@ class _WorkbenchPageState extends State<WorkbenchPage>
   ModalRoute<dynamic>? _route;
   ListenerId? _windowListenerId;
   bool _focusRestoreScheduled = false;
-  bool _isDraggingFiles = false;
 
   static const Map<ShortcutActivator, Intent> _shortcuts =
       <ShortcutActivator, Intent>{
@@ -110,15 +109,6 @@ class _WorkbenchPageState extends State<WorkbenchPage>
         SingleActivator(LogicalKeyboardKey.delete):
             _RemoveSelectedTracksIntent(),
       };
-
-  static const Set<String> _imageExts = {
-    '.jpg',
-    '.jpeg',
-    '.png',
-    '.bmp',
-    '.gif',
-    '.webp',
-  };
 
   bool get _isDesktop =>
       !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
@@ -303,19 +293,9 @@ class _WorkbenchPageState extends State<WorkbenchPage>
   }
 
   Future<void> _handleDropFiles(DropDoneDetails details) async {
-    setState(() => _isDraggingFiles = false);
     if (controller.isGlobalBusy || details.files.isEmpty) return;
 
     final paths = details.files.map((e) => e.path).toList();
-    final allImages = paths.every((p) {
-      if (FileSystemEntity.isDirectorySync(p)) return false;
-      final lower = p.toLowerCase();
-      return _imageExts.any(lower.endsWith);
-    });
-    if (allImages && controller.selectedTrack != null) {
-      return;
-    }
-
     await controller.importDroppedPaths(paths);
   }
 
@@ -544,7 +524,6 @@ class _WorkbenchPageState extends State<WorkbenchPage>
           child: ListenableBuilder(
             listenable: controller,
             builder: (context, _) {
-              final scheme = Theme.of(context).colorScheme;
               final isGlobalBusy = controller.isGlobalBusy;
 
               return Scaffold(
@@ -561,20 +540,26 @@ class _WorkbenchPageState extends State<WorkbenchPage>
                       _scaffoldKey.currentState?.openEndDrawer(),
                   onRequestClose: _confirmAndCloseWindow,
                 ),
-                body: DropTarget(
-                  enable: !isGlobalBusy,
-                  onDragEntered: (_) => setState(() => _isDraggingFiles = true),
-                  onDragExited: (_) => setState(() => _isDraggingFiles = false),
-                  onDragDone: _handleDropFiles,
-                  child: Stack(
-                    children: [
-                      Column(
-                        children: [
-                          Expanded(
-                            child: controller.tracks.isEmpty
-                                ? _buildEmptyState(context)
-                                : ResizableSplitPane(
-                                    left: TrackListPane(
+                body: Stack(
+                  children: [
+                    Column(
+                      children: [
+                        Expanded(
+                          child: controller.tracks.isEmpty
+                              ? _FileDropZone(
+                                  key: const ValueKey('empty_file_drop_zone'),
+                                  enable: !isGlobalBusy,
+                                  onDragDone: _handleDropFiles,
+                                  child: _buildEmptyState(context),
+                                )
+                              : ResizableSplitPane(
+                                  left: _FileDropZone(
+                                    key: const ValueKey(
+                                      'track_list_file_drop_zone',
+                                    ),
+                                    enable: !isGlobalBusy,
+                                    onDragDone: _handleDropFiles,
+                                    child: TrackListPane(
                                       controller: controller,
                                       searchFocusNode: _searchFocusNode,
                                       onPickFiles: _pickFiles,
@@ -583,61 +568,16 @@ class _WorkbenchPageState extends State<WorkbenchPage>
                                       onRequestRemoveTracks:
                                           _confirmAndRemoveTracks,
                                     ),
-                                    right: _buildRightPane(context),
                                   ),
-                          ),
-                          _buildStatusBar(context),
-                        ],
-                      ),
-                      // 右下角悬浮通知层（位于底栏上方，不遮挡状态栏与进度条）
-                      ToastOverlay(service: controller.notifications),
-                      if (_isDraggingFiles)
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: Container(
-                              margin: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: scheme.primaryContainer.withValues(
-                                  alpha: 0.35,
+                                  right: _buildRightPane(context),
                                 ),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: scheme.primary,
-                                  width: 2,
-                                ),
-                              ),
-                              child: Center(
-                                child: Card(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 28,
-                                      vertical: 20,
-                                    ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.file_download_outlined,
-                                          size: 42,
-                                          color: scheme.primary,
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Text(
-                                          '松开即可导入音频文件或文件夹',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
                         ),
-                    ],
-                  ),
+                        _buildStatusBar(context),
+                      ],
+                    ),
+                    // 右下角悬浮通知层（位于底栏上方，不遮挡状态栏与进度条）
+                    ToastOverlay(service: controller.notifications),
+                  ],
                 ),
               );
             },
@@ -969,6 +909,101 @@ class _WorkbenchPageState extends State<WorkbenchPage>
           ],
         );
       },
+    );
+  }
+}
+
+class _FileDropZone extends StatefulWidget {
+  final bool enable;
+  final OnDragDoneCallback onDragDone;
+  final Widget child;
+
+  const _FileDropZone({
+    super.key,
+    required this.enable,
+    required this.onDragDone,
+    required this.child,
+  });
+
+  @override
+  State<_FileDropZone> createState() => _FileDropZoneState();
+}
+
+class _FileDropZoneState extends State<_FileDropZone> {
+  bool _isDragging = false;
+
+  @override
+  void didUpdateWidget(covariant _FileDropZone oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enable && _isDragging) {
+      _isDragging = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return DropTarget(
+      enable: widget.enable,
+      onDragEntered: (_) {
+        if (!_isDragging) setState(() => _isDragging = true);
+      },
+      onDragExited: (_) {
+        if (_isDragging) setState(() => _isDragging = false);
+      },
+      onDragDone: (details) {
+        if (_isDragging) setState(() => _isDragging = false);
+        widget.onDragDone(details);
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.child,
+          if (_isDragging)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Container(
+                  margin: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: scheme.primary, width: 2),
+                  ),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 20,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.file_download_outlined,
+                                size: 42,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                '松开即可导入音频文件或文件夹',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
