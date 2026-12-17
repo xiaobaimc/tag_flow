@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 /// 当前应用版本号（与 pubspec.yaml 保持一致）
-const String appVersion = '1.0.0';
+const String appVersion = '1.1.0';
 
 /// 更新检查结果类型
 enum UpdateCheckResultType {
